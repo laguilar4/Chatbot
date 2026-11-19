@@ -49,7 +49,10 @@ client/               → React 19 + Vite
 | Método | Ruta                        | Auth        | Descripción                    |
 |--------|-----------------------------|-------------|--------------------------------|
 | GET    | `/api/health`               | —           | Estado del servidor            |
-| GET    | `/api/questions`            | —           | Preguntas activas (chatbot)    |
+| GET    | `/api/questions`            | —           | Preguntas visibles con su sección y subsección (chatbot) |
+| GET    | `/api/admin/sections`       | `x-api-key` | Secciones con subsecciones y conteo de preguntas |
+| POST / PUT / DELETE | `/api/admin/sections[/:id]` | `x-api-key` | Administrar secciones |
+| POST / PUT / DELETE | `/api/admin/subsections[/:id]` | `x-api-key` | Administrar subsecciones |
 | GET    | `/api/admin/questions`      | `x-api-key` | Todas las preguntas            |
 | GET    | `/api/admin/questions/:id`  | `x-api-key` | Una pregunta                   |
 | POST   | `/api/admin/questions`      | `x-api-key` | Crear                          |
@@ -58,7 +61,7 @@ client/               → React 19 + Vite
 
 Body de POST/PUT:
 ```json
-{ "optionNumber": 1, "question": "¿Horario?", "answer": "Lunes a viernes 8-6", "isActive": true }
+{ "subsectionId": 6, "optionNumber": 1, "question": "¿Horario?", "answer": "Lunes a viernes 8-6", "isActive": true }
 ```
 
 ## Producción

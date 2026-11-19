@@ -39,22 +39,21 @@ export function useAdminQuestions(apiKey, onUnauthorized) {
     return () => controller.abort();
   }, [refresh]);
 
-  const sortByNumber = (list) => [...list].sort((a, b) => a.optionNumber - b.optionNumber);
-
+  // El servidor devuelve la lista ordenada por sección, subsección y número; se recarga tras cada cambio.
   const create = useCallback(
     async (data) => {
-      const created = await questionsApi.create(apiKey, data).catch(handleError);
-      setQuestions((prev) => sortByNumber([...prev, created]));
+      await questionsApi.create(apiKey, data).catch(handleError);
+      await refresh();
     },
-    [apiKey, handleError],
+    [apiKey, handleError, refresh],
   );
 
   const update = useCallback(
     async (id, data) => {
-      const updated = await questionsApi.update(apiKey, id, data).catch(handleError);
-      setQuestions((prev) => sortByNumber(prev.map((q) => (q.id === id ? updated : q))));
+      await questionsApi.update(apiKey, id, data).catch(handleError);
+      await refresh();
     },
-    [apiKey, handleError],
+    [apiKey, handleError, refresh],
   );
 
   const remove = useCallback(

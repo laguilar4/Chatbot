@@ -1,5 +1,7 @@
 -- =====================================================================
 -- CHATBOT - SCRIPT DE BASE DE DATOS (MySQL 8+)
+-- Instalación nueva. Para una base que ya tiene la tabla questions sin
+-- secciones, usa migracion_secciones.sql en lugar de este script.
 -- =====================================================================
 
 -- ---------------------------------------------------------------
@@ -20,14 +22,43 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON chatbot_db.* TO 'chatbot_user'@'localhos
 FLUSH PRIVILEGES;
 
 -- ---------------------------------------------------------------
--- 3. Tabla de preguntas
---    option_number : número que el usuario teclea en el chat (único)
---    question      : texto de la pregunta mostrada en el menú
---    answer        : respuesta que muestra el bot
---    is_active     : permite ocultar una pregunta sin borrarla
+-- 3. Tablas
+--    El chat sigue el flujo: sección > subsección > pregunta.
+--    sort_order    : orden de aparición (el número más bajo va primero)
+--    is_active     : permite ocultar sin borrar. Si una sección o
+--                    subsección está oculta, sus preguntas tampoco salen.
+--    option_number : número único de la pregunta; ordena las preguntas
+--                    dentro de su subsección.
+--    No se puede borrar una sección con subsecciones ni una subsección
+--    con preguntas (ON DELETE RESTRICT).
 -- ---------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS sections (
+  id          INT UNSIGNED      NOT NULL AUTO_INCREMENT,
+  name        VARCHAR(120)      NOT NULL,
+  sort_order  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  is_active   TINYINT(1)        NOT NULL DEFAULT 1,
+  created_at  TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_sections_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS subsections (
+  id          INT UNSIGNED      NOT NULL AUTO_INCREMENT,
+  section_id  INT UNSIGNED      NOT NULL,
+  name        VARCHAR(120)      NOT NULL,
+  sort_order  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  is_active   TINYINT(1)        NOT NULL DEFAULT 1,
+  created_at  TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_subsections_section_name (section_id, name),
+  CONSTRAINT fk_subsections_section FOREIGN KEY (section_id) REFERENCES sections (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS questions (
   id             INT UNSIGNED      NOT NULL AUTO_INCREMENT,
+  subsection_id  INT UNSIGNED      NOT NULL,
   option_number  SMALLINT UNSIGNED NOT NULL,
   question       VARCHAR(255)      NOT NULL,
   answer         TEXT              NOT NULL,
@@ -37,48 +68,50 @@ CREATE TABLE IF NOT EXISTS questions (
   PRIMARY KEY (id),
   UNIQUE KEY uq_questions_option_number (option_number),
   KEY idx_questions_active_number (is_active, option_number),
-  CONSTRAINT chk_questions_option_number CHECK (option_number > 0)
+  KEY idx_questions_subsection (subsection_id, option_number),
+  CONSTRAINT chk_questions_option_number CHECK (option_number > 0),
+  CONSTRAINT fk_questions_subsection FOREIGN KEY (subsection_id) REFERENCES subsections (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------
 -- 4. Datos iniciales
---    Las preguntas reales están en seed_preguntas.sql (fuente:
---    "Preguntas (alimentacion del chatbot).docx"). Ejecútalo después de este script:
+--    Las secciones, subsecciones y preguntas están en seed_preguntas.sql
+--    (fuente: "Preguntas (alimentacion del chatbot).docx"). Ejecútalo después:
 --    mysql -u root -p --default-character-set=utf8mb4 < seed_preguntas.sql
 -- ---------------------------------------------------------------
 
 
 -- =====================================================================
--- QUERIES UTILIZADAS POR EL BACKEND (server/src/repositories/question.repository.js)
+-- QUERIES UTILIZADAS POR EL BACKEND (server/src/repositories/*.repository.js)
 -- Todas se ejecutan con sentencias preparadas (placeholders ?) para evitar SQL Injection.
 -- NO ejecutar esta sección: es de referencia. Para crear la BD ejecuta solo las secciones 1 a 4.
 -- =====================================================================
 
--- Listar preguntas activas (chatbot público)
-SELECT id, option_number, question, answer
-FROM questions
-WHERE is_active = 1
-ORDER BY option_number ASC;
+-- Preguntas visibles en el chat, con su sección y subsección
+SELECT q.id, q.option_number, q.question, q.answer,
+       ss.id AS subsection_id, ss.name AS subsection_name,
+       s.id AS section_id, s.name AS section_name
+FROM questions q
+JOIN subsections ss ON ss.id = q.subsection_id
+JOIN sections s ON s.id = ss.section_id
+WHERE q.is_active = 1 AND ss.is_active = 1 AND s.is_active = 1
+ORDER BY s.sort_order, s.name, ss.sort_order, ss.name, q.option_number;
 
--- Listar todas las preguntas (panel de administración)
-SELECT id, option_number, question, answer, is_active, created_at, updated_at
-FROM questions
-ORDER BY option_number ASC;
+-- Secciones y subsecciones con su número de preguntas (panel de administración)
+SELECT id, name, sort_order, is_active FROM sections ORDER BY sort_order, name;
+SELECT ss.id, ss.section_id, ss.name, ss.sort_order, ss.is_active, COUNT(q.id) AS question_count
+FROM subsections ss
+LEFT JOIN questions q ON q.subsection_id = ss.id
+GROUP BY ss.id
+ORDER BY ss.sort_order, ss.name;
 
--- Obtener una pregunta por id
-SELECT id, option_number, question, answer, is_active, created_at, updated_at
-FROM questions
-WHERE id = ?;
+-- Crear / actualizar / eliminar
+INSERT INTO sections (name, sort_order, is_active) VALUES (?, ?, ?);
+INSERT INTO subsections (section_id, name, sort_order, is_active) VALUES (?, ?, ?, ?);
+INSERT INTO questions (subsection_id, option_number, question, answer, is_active) VALUES (?, ?, ?, ?, ?);
 
--- Crear pregunta
-INSERT INTO questions (option_number, question, answer, is_active)
-VALUES (?, ?, ?, ?);
-
--- Actualizar pregunta
 UPDATE questions
-SET option_number = ?, question = ?, answer = ?, is_active = ?
+SET subsection_id = ?, option_number = ?, question = ?, answer = ?, is_active = ?
 WHERE id = ?;
 
--- Eliminar pregunta
-DELETE FROM questions
-WHERE id = ?;
+DELETE FROM questions WHERE id = ?;

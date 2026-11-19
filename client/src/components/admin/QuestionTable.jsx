@@ -33,7 +33,10 @@ export default function QuestionTable({ questions, loading, editingId, onEdit, o
           {questions.map((q) => (
             <tr key={q.id} className={q.id === editingId ? 'is-editing' : undefined}>
               <td><span className="badge">{q.optionNumber}</span></td>
-              <td className="cell-question">{q.question}</td>
+              <td className="cell-question">
+                <span className="cell-path">{q.sectionName} › {q.subsectionName}</span>
+                {q.question}
+              </td>
               <td className="cell-answer" title={q.answer}><span>{q.answer}</span></td>
               <td>
                 <span className={`status ${q.isActive ? 'status--on' : 'status--off'}`}>

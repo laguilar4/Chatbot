@@ -5,6 +5,10 @@ export const idParamSchema = z.object({
 });
 
 export const questionBodySchema = z.object({
+  subsectionId: z.coerce
+    .number({ error: 'Elige una subsección' })
+    .int('Elige una subsección')
+    .positive('Elige una subsección'),
   optionNumber: z.coerce
     .number({ error: 'El número es obligatorio' })
     .int('Debe ser un número entero')

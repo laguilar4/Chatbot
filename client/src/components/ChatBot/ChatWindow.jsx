@@ -1,20 +1,65 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePublicQuestions } from '../../hooks/usePublicQuestions';
 import { WHATSAPP_URL } from '../../config';
 import { CloseIcon, SendIcon, WhatsAppIcon } from './icons';
 
-const VIEWS = { MENU: 'menu', QUESTIONS: 'questions' };
+// Flujo del chat: menú > secciones > subsecciones > preguntas > respuesta
+const VIEWS = { MENU: 'menu', SECTIONS: 'sections', SUBSECTIONS: 'subsections', QUESTIONS: 'questions' };
+
+const INPUT_LABELS = {
+  [VIEWS.SECTIONS]: 'Número de la sección',
+  [VIEWS.SUBSECTIONS]: 'Número del tema',
+  [VIEWS.QUESTIONS]: 'Número de la pregunta',
+};
 
 let messageId = 0;
 const botMsg = (text) => ({ id: ++messageId, from: 'bot', text });
 const userMsg = (text) => ({ id: ++messageId, from: 'user', text });
 
+/** Agrupa la lista plana de la API (ya ordenada) en secciones > subsecciones > preguntas. */
+function buildCatalog(questions) {
+  const sections = [];
+  const sectionsById = new Map();
+  const subsectionsById = new Map();
+
+  for (const q of questions) {
+    let section = sectionsById.get(q.sectionId);
+    if (!section) {
+      section = { id: q.sectionId, name: q.sectionName, subsections: [] };
+      sectionsById.set(q.sectionId, section);
+      sections.push(section);
+    }
+    let subsection = subsectionsById.get(q.subsectionId);
+    if (!subsection) {
+      subsection = { id: q.subsectionId, name: q.subsectionName, questions: [] };
+      subsectionsById.set(q.subsectionId, subsection);
+      section.subsections.push(subsection);
+    }
+    subsection.questions.push(q);
+  }
+  return sections;
+}
+
 export default function ChatWindow({ onClose }) {
   const [view, setView] = useState(VIEWS.MENU);
   const [messages, setMessages] = useState(() => [botMsg('¡Hola! 👋 ¿Cómo podemos ayudarte? Elige una opción:')]);
   const [input, setInput] = useState('');
+  const [sectionId, setSectionId] = useState(null);
+  const [subsectionId, setSubsectionId] = useState(null);
   const [listVisible, setListVisible] = useState(true);
-  const { questions, status, reload } = usePublicQuestions(view === VIEWS.QUESTIONS);
+
+  const inFlow = view !== VIEWS.MENU;
+  const { questions, status, reload } = usePublicQuestions(inFlow);
+  const catalog = useMemo(() => buildCatalog(questions), [questions]);
+  const section = catalog.find((s) => s.id === sectionId);
+  const subsection = section?.subsections.find((s) => s.id === subsectionId);
+  const hasTopics = (section?.subsections.length ?? 0) > 1;
+
+  // Opciones numeradas del paso actual; también resuelven el número que se escribe en el campo.
+  let options = [];
+  if (view === VIEWS.SECTIONS) options = catalog;
+  else if (view === VIEWS.SUBSECTIONS) options = section?.subsections ?? [];
+  else if (view === VIEWS.QUESTIONS) options = subsection?.questions ?? [];
 
   const lastUserMsgRef = useRef(null);
   const inputRef = useRef(null);
@@ -26,8 +71,8 @@ export default function ChatWindow({ onClose }) {
   }, [messages, status]);
 
   useEffect(() => {
-    if (view === VIEWS.QUESTIONS && status === 'success') inputRef.current?.focus();
-  }, [view, status]);
+    if (inFlow && status === 'success') inputRef.current?.focus();
+  }, [inFlow, status]);
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
@@ -37,14 +82,54 @@ export default function ChatWindow({ onClose }) {
 
   const push = (...msgs) => setMessages((prev) => [...prev, ...msgs]);
 
-  const openQuestions = (label = 'Preguntas') => {
-    push(userMsg(label), botMsg('Escribe el número de la pregunta que deseas consultar:'));
+  const showSections = (label) => {
+    push(userMsg(label), botMsg('Elige una sección:'));
+    setView(VIEWS.SECTIONS);
+    setListVisible(true);
+  };
+
+  const showQuestions = (targetSection, targetSubsection, label) => {
+    push(userMsg(label), botMsg(`Preguntas sobre ${targetSubsection.name}. Elige una:`));
+    setSectionId(targetSection.id);
+    setSubsectionId(targetSubsection.id);
     setView(VIEWS.QUESTIONS);
     setListVisible(true);
   };
 
-  const openWhatsApp = () => {
-    window.open(WHATSAPP_URL, '_blank', 'noopener,noreferrer');
+  const selectSection = (target) => {
+    // Si la sección tiene un solo tema, se pasa directo a sus preguntas.
+    if (target.subsections.length === 1) {
+      showQuestions(target, target.subsections[0], target.name);
+      return;
+    }
+    push(userMsg(target.name), botMsg(`¿Sobre qué tema de ${target.name}?`));
+    setSectionId(target.id);
+    setView(VIEWS.SUBSECTIONS);
+  };
+
+  const selectQuestion = (target) => {
+    push(userMsg(target.question), botMsg(target.answer));
+    setListVisible(false);
+  };
+
+  const select = (item) => {
+    if (view === VIEWS.SECTIONS) selectSection(item);
+    else if (view === VIEWS.SUBSECTIONS) showQuestions(section, item, item.name);
+    else if (view === VIEWS.QUESTIONS) selectQuestion(item);
+  };
+
+  const backToTopics = () => {
+    if (!hasTopics) {
+      showSections('Cambiar de sección');
+      return;
+    }
+    push(userMsg(`Otros temas de ${section.name}`), botMsg(`¿Sobre qué tema de ${section.name}?`));
+    setView(VIEWS.SUBSECTIONS);
+  };
+
+  const showQuestionList = () => {
+    push(userMsg('Ver otras preguntas'), botMsg(`Preguntas sobre ${subsection?.name ?? 'este tema'}. Elige una:`));
+    setListVisible(true);
   };
 
   const backToMenu = () => {
@@ -52,23 +137,40 @@ export default function ChatWindow({ onClose }) {
     setView(VIEWS.MENU);
   };
 
-  const answer = (rawValue) => {
-    const value = String(rawValue).trim();
-    if (!value) return;
-
-    const found = questions.find((q) => String(q.optionNumber) === value);
-    push(
-      userMsg(found ? `${found.optionNumber}. ${found.question}` : value),
-      botMsg(found ? found.answer : `"${value}" no es una opción válida. Escribe uno de los números de la lista.`),
-    );
-    setInput('');
-    setListVisible(false);
+  const openWhatsApp = () => {
+    window.open(WHATSAPP_URL, '_blank', 'noopener,noreferrer');
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    answer(input);
+    const value = input.trim();
+    if (!value) return;
+    setInput('');
+
+    const item = options[Number(value) - 1];
+    if (item) {
+      select(item);
+      return;
+    }
+    push(userMsg(value), botMsg(`"${value}" no es una opción válida. Escribe un número del 1 al ${options.length}.`));
   };
+
+  // Migas de pan y acciones de navegación de cada paso
+  const crumbs = [];
+  if (view === VIEWS.SUBSECTIONS || view === VIEWS.QUESTIONS) crumbs.push(section?.name);
+  if (view === VIEWS.QUESTIONS && hasTopics) crumbs.push(subsection?.name);
+
+  const menuLink = { label: 'Volver al menú', onClick: backToMenu };
+  const sectionsLink = { label: '← Cambiar de sección', onClick: () => showSections('Cambiar de sección') };
+  let links = [menuLink];
+  if (view === VIEWS.SUBSECTIONS) links = [sectionsLink, menuLink];
+  if (view === VIEWS.QUESTIONS) {
+    links = hasTopics
+      ? [{ label: '← Otros temas de esta sección', onClick: backToTopics }, sectionsLink, menuLink]
+      : [sectionsLink, menuLink];
+  }
+
+  const answered = view === VIEWS.QUESTIONS && !listVisible;
 
   return (
     <section className="cb-window" role="dialog" aria-label="Chat de ayuda">
@@ -95,7 +197,7 @@ export default function ChatWindow({ onClose }) {
 
         {view === VIEWS.MENU && (
           <div className="cb-options">
-            <button type="button" className="cb-option" onClick={() => openQuestions()}>
+            <button type="button" className="cb-option" onClick={() => showSections('Preguntas')}>
               ❓ Preguntas
             </button>
             <button type="button" className="cb-option cb-option--whatsapp" onClick={openWhatsApp}>
@@ -104,20 +206,21 @@ export default function ChatWindow({ onClose }) {
           </div>
         )}
 
-        {view === VIEWS.QUESTIONS && (
-          <QuestionsPanel
+        {inFlow && (
+          <FlowPanel
             status={status}
-            questions={questions}
-            listVisible={listVisible}
-            onSelect={answer}
             onRetry={reload}
-            onShowList={() => openQuestions('Ver otras preguntas')}
-            onBack={backToMenu}
+            crumbs={crumbs.filter(Boolean)}
+            items={answered ? null : options.map((o) => ({ key: o.id, label: o.question ?? o.name }))}
+            emptyText={view === VIEWS.SECTIONS ? 'Aún no hay preguntas disponibles.' : 'Este tema ya no está disponible.'}
+            primaryAction={answered ? { label: 'Ver otras preguntas de este tema', onClick: showQuestionList } : null}
+            links={links}
+            onSelect={(index) => select(options[index])}
           />
         )}
       </div>
 
-      {view === VIEWS.QUESTIONS && (
+      {inFlow && (
         <form className="cb-input" onSubmit={handleSubmit}>
           <input
             ref={inputRef}
@@ -126,8 +229,8 @@ export default function ChatWindow({ onClose }) {
             placeholder="Escribe el número..."
             value={input}
             onChange={(e) => setInput(e.target.value.replace(/\D/g, ''))}
-            disabled={status !== 'success' || questions.length === 0}
-            aria-label="Número de la pregunta"
+            disabled={status !== 'success' || options.length === 0}
+            aria-label={INPUT_LABELS[view]}
             maxLength={5}
           />
           <button type="submit" className="cb-send" disabled={!input} aria-label="Enviar">
@@ -139,25 +242,21 @@ export default function ChatWindow({ onClose }) {
   );
 }
 
-function QuestionsPanel({ status, questions, listVisible, onSelect, onRetry, onShowList, onBack }) {
-  if (!listVisible) {
-    return (
-      <div className="cb-questions">
-        <button type="button" className="cb-option" onClick={onShowList}>
-          Ver otras preguntas
-        </button>
-        <button type="button" className="cb-link cb-back" onClick={onBack}>
-          ← Volver al menú
-        </button>
-      </div>
-    );
-  }
-
+/** Lista numerada del paso actual con sus acciones de navegación. `items` en null oculta la lista. */
+function FlowPanel({ status, onRetry, crumbs, items, emptyText, primaryAction, links, onSelect }) {
   return (
     <div className="cb-questions">
-      {status === 'loading' && <p className="cb-muted">Cargando preguntas...</p>}
+      {crumbs.length > 0 && <p className="cb-crumb">{crumbs.join(' › ')}</p>}
 
-      {status === 'error' && (
+      {primaryAction && (
+        <button type="button" className="cb-option" onClick={primaryAction.onClick}>
+          {primaryAction.label}
+        </button>
+      )}
+
+      {items && status === 'loading' && <p className="cb-muted">Cargando preguntas...</p>}
+
+      {items && status === 'error' && (
         <p className="cb-muted">
           No pudimos cargar las preguntas.{' '}
           <button type="button" className="cb-link" onClick={onRetry}>
@@ -166,26 +265,28 @@ function QuestionsPanel({ status, questions, listVisible, onSelect, onRetry, onS
         </p>
       )}
 
-      {status === 'success' && questions.length === 0 && (
-        <p className="cb-muted">Aún no hay preguntas disponibles.</p>
-      )}
+      {items && status === 'success' && items.length === 0 && <p className="cb-muted">{emptyText}</p>}
 
-      {status === 'success' && questions.length > 0 && (
+      {items && status === 'success' && items.length > 0 && (
         <ul className="cb-question-list">
-          {questions.map((q) => (
-            <li key={q.id}>
-              <button type="button" className="cb-question" onClick={() => onSelect(q.optionNumber)}>
-                <span className="cb-question__num">{q.optionNumber}</span>
-                {q.question}
+          {items.map((item, index) => (
+            <li key={item.key}>
+              <button type="button" className="cb-question" onClick={() => onSelect(index)}>
+                <span className="cb-question__num">{index + 1}</span>
+                {item.label}
               </button>
             </li>
           ))}
         </ul>
       )}
 
-      <button type="button" className="cb-link cb-back" onClick={onBack}>
-        ← Volver al menú
-      </button>
+      <div className="cb-links">
+        {links.map((link) => (
+          <button key={link.label} type="button" className="cb-link" onClick={link.onClick}>
+            {link.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

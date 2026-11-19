@@ -1,16 +1,11 @@
 import { questionRepository } from '../repositories/question.repository.js';
 import { HttpError } from '../utils/HttpError.js';
+import { withDbErrors } from '../utils/dbErrors.js';
 
-async function withDuplicateCheck(fn, optionNumber) {
-  try {
-    return await fn();
-  } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY') {
-      throw HttpError.conflict(`Ya existe una pregunta con el número ${optionNumber}`);
-    }
-    throw err;
-  }
-}
+const questionErrors = (data) => ({
+  duplicate: `Ya existe una pregunta con el número ${data.optionNumber}`,
+  missingParent: { field: 'subsectionId', message: 'La subsección elegida no existe' },
+});
 
 export const questionService = {
   listPublic: () => questionRepository.findActive(),
@@ -24,12 +19,12 @@ export const questionService = {
   },
 
   async create(data) {
-    const id = await withDuplicateCheck(() => questionRepository.create(data), data.optionNumber);
+    const id = await withDbErrors(() => questionRepository.create(data), questionErrors(data));
     return questionRepository.findById(id);
   },
 
   async update(id, data) {
-    const updated = await withDuplicateCheck(() => questionRepository.update(id, data), data.optionNumber);
+    const updated = await withDbErrors(() => questionRepository.update(id, data), questionErrors(data));
     if (!updated) throw HttpError.notFound('Pregunta no encontrada');
     return questionRepository.findById(id);
   },

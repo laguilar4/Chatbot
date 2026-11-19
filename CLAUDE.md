@@ -36,12 +36,13 @@ Vite incrusta las variables `VITE_*` en el bundle al compilar, así que se defin
 ## Decisiones que hay que conservar
 
 - **Scroll del chat** (`client/src/components/ChatBot/ChatWindow.jsx`): el último mensaje del usuario se lleva a la parte superior, y la lista de preguntas se oculta tras cada respuesta. Así la respuesta se lee desde el inicio. "Ver otras preguntas" vuelve a mostrar la lista, y también se puede escribir el número directamente.
+- **Flujo del chat por niveles** (`ChatWindow.jsx`): Preguntas → sección → subsección → pregunta → respuesta. La API pública devuelve una lista plana ordenada con `sectionName` y `subsectionName`, y el chat la agrupa. Los números que se escriben son la posición en la lista del paso actual (1, 2, 3...), no el `option_number`. Si una sección tiene una sola subsección con preguntas, ese paso se salta. Solo se muestran secciones y subsecciones visibles con al menos una pregunta visible.
 - **`trust proxy`** (`server/src/app.js`): activo solo en producción. Sin él, el rate limit de 120 peticiones por minuto trataría a todos los usuarios como la IP de Nginx.
 - **Resolver de Nginx** (`client/nginx.conf`): `resolver 127.0.0.11` junto con la variable en `proxy_pass` evita que Nginx falle al arrancar si el backend aún no existe, o que conserve una IP vieja tras un reinicio.
 
 ## Servidor EC2
 
-Chatbot desplegado el 2026-11-11 en `http://52.91.92.95`, con tres contenedores en la red `chatbot` y `restart=unless-stopped`. Reemplaza a la EC2 anterior (`54.227.69.64`), que ya no respondía y de la que no se pudieron exportar datos, así que la base se cargó solo con el seed.
+Chatbot desplegado el 2026-11-13 en `http://100.31.108.106`, con tres contenedores en la red `chatbot` y `restart=unless-stopped`. Reemplaza a las EC2 anteriores (`54.227.69.64` y `52.91.92.95`). Ninguna respondía por SSH al cambiar de máquina, así que no se pudieron exportar sus datos y la base se cargó solo con el seed.
 
 - `mysql` (imagen `mysql:8.4`, con `--performance-schema=OFF` para ahorrar memoria): sin puertos publicados, datos en el volumen `chatbot_mysql_data`.
 - `server`: API, sin puertos publicados, con variables en `~/proyectos/chatbot/server/.env`.
@@ -61,8 +62,8 @@ docker run -d --name client --network chatbot --restart unless-stopped -p 80:80 
 
 Al usar `docker exec -i` dentro de un script enviado por `ssh ... bash -s`, el comando consume el resto del script. Ejecutar el script desde un archivo o usar `</dev/null`.
 
-- IP pública `52.91.92.95`, usuario `ec2-user`, misma llave `chatbot.pem`.
-- Amazon Linux 2023, x86_64, 1 GB de RAM, 2 GB de swap en `/swapfile` (persistente en `/etc/fstab`) y 50 GB de disco.
+- IP pública `100.31.108.106`, usuario `ec2-user`, misma llave `chatbot.pem`.
+- Amazon Linux 2023, x86_64, 4 GB de RAM sin swap y 50 GB de disco.
 - Instalado: Docker (activo al arrancar, `ec2-user` lo usa sin `sudo`), Docker Compose (plugin en `/usr/local/lib/docker/cli-plugins`), Buildx, git y rsync.
 - Los proyectos van en `/home/ec2-user/proyectos`.
 - Solo un proyecto puede usar el puerto 80. Los demás necesitan otro puerto o un proxy inverso por dominio.
@@ -70,13 +71,13 @@ Al usar `docker exec -i` dentro de un script enviado por `ssh ... bash -s`, el c
 Conexión desde la raíz del proyecto, con la llave `chatbot.pem`:
 
 ```bash
-ssh -i chatbot.pem ec2-user@52.91.92.95
+ssh -i chatbot.pem ec2-user@100.31.108.106
 ```
 
 Copia del proyecto desde Git Bash, sin llave, `.env` ni carpetas pesadas:
 
 ```bash
-tar --exclude=node_modules --exclude=dist --exclude=.git --exclude='*.pem' --exclude='.env' -czf - . | ssh -i chatbot.pem ec2-user@52.91.92.95 'mkdir -p ~/proyectos/chatbot && tar -xzf - -C ~/proyectos/chatbot'
+tar --exclude=node_modules --exclude=dist --exclude=.git --exclude='*.pem' --exclude='.env' -czf - . | ssh -i chatbot.pem ec2-user@100.31.108.106 'mkdir -p ~/proyectos/chatbot && tar -xzf - -C ~/proyectos/chatbot'
 ```
 
 ### Puertos del Security Group
@@ -104,7 +105,7 @@ La clave no se guarda en este archivo ni en git, porque `CLAUDE.md` está en el 
 
 ### Tamaño de la instancia
 
-Con 1 GB de RAM funciona gracias al swap y a MySQL sin `performance_schema`: tras el despliegue quedaron unos 300 MB disponibles. Sin swap, el build de Vite o MySQL pueden quedarse sin memoria. Si el sitio se pone lento, una t3.small (2 GB) da margen sin cambiar la AMI.
+Con 4 GB sobra memoria: tras el despliegue quedaron unos 2,8 GB disponibles. El proyecto también funcionó en una instancia de 1 GB, pero solo con 2 GB de swap y MySQL sin `performance_schema`; sin swap, el build de Vite o MySQL pueden quedarse sin memoria. La opción económica razonable es una t3.small (2 GB).
 
 ## Recrear todo en una máquina nueva
 
@@ -151,7 +152,7 @@ git clone https://github.com/laguilar4/Chatbot.git ~/proyectos/chatbot
 
 **3. Crear los secretos**
 
-Sustituir `<IP>` y `<CLAVE_ADMIN>`. La clave se le pide al usuario, y si tiene caracteres especiales debe mantenerse entre comillas simples. En el despliegue del 2026-11-11 se reutilizó la del `server/.env` local, enviada por `ssh` a un archivo temporal sin mostrarla.
+Sustituir `<IP>` y `<CLAVE_ADMIN>`. La clave se le pide al usuario, y si tiene caracteres especiales debe mantenerse entre comillas simples. En los despliegues del 2026-11-11 y 2026-11-13 se reutilizó la del `server/.env` local, enviada por `ssh` a un archivo temporal sin mostrarla.
 
 ```bash
 cd ~/proyectos/chatbot
@@ -191,7 +192,7 @@ as_root() { docker exec -i mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec my
 # Se conecta por TCP para no confundirse con el servidor temporal de la inicialización.
 until as_root -e 'SELECT 1' </dev/null >/dev/null 2>&1; do sleep 2; done
 
-{ echo 'USE chatbot_db;'; sed -n '/^CREATE TABLE IF NOT EXISTS questions/,/ENGINE=InnoDB/p' database.txt; } | as_root
+{ echo 'USE chatbot_db;'; sed -n '/^CREATE TABLE IF NOT EXISTS/,/ENGINE=InnoDB/p' database.txt; } | as_root
 as_root <<SQL
 CREATE USER IF NOT EXISTS 'chatbot_user'@'%' IDENTIFIED BY '$DB_PW';
 GRANT SELECT, INSERT, UPDATE, DELETE ON chatbot_db.* TO 'chatbot_user'@'%';
@@ -220,14 +221,19 @@ docker run -d --name client --network chatbot --restart unless-stopped -p 80:80 
 
 ## Base de datos y seeds
 
-- Orden de carga: las secciones 1 a 4 de `database.txt` y luego `seed_preguntas.sql`.
+Estructura de tres niveles: `sections` → `subsections` → `questions` (cada pregunta tiene `subsection_id` obligatorio). Las llaves foráneas usan `ON DELETE RESTRICT`: no se borra una sección con subsecciones ni una subsección con preguntas, y la API responde 409 con un mensaje. `option_number` sigue siendo único en toda la tabla y ordena las preguntas dentro de su subsección.
+
+- **Instalación nueva:** las tablas de `database.txt` (las tres `CREATE TABLE`) y luego `seed_preguntas.sql`.
+- **Base existente sin secciones:** `migracion_secciones.sql`, una sola vez y con respaldo previo. Crea las tablas, ubica las preguntas 1 a 15 por número y deja cualquier otra en "Atención al Estudiante > Otras preguntas". Después se puede ejecutar el seed.
 - `database.txt` no se puede ejecutar completo: la sección final son queries de referencia con `?` y da error de sintaxis en MySQL. El comando del README lo ejecuta entero, así que falla al llegar a esa parte.
-- `seed_preguntas.sql` tiene las 15 preguntas actuales. Se puede ejecutar varias veces porque actualiza por `option_number` en lugar de duplicar filas.
-- Las preguntas creadas o editadas desde `/admin` no llegan solas al seed. Hay que copiarlas a mano o quedarán fuera en una instalación nueva.
+- `seed_preguntas.sql` tiene 3 secciones, 7 subsecciones y las 15 preguntas, con ids fijos. Se puede ejecutar varias veces porque actualiza por id y `option_number` en lugar de duplicar filas.
+- Las preguntas, secciones y subsecciones creadas o editadas desde `/admin` no llegan solas al seed. Hay que copiarlas a mano o quedarán fuera en una instalación nueva.
+- En local, MySQL corre con Laragon (`C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin`, usuario `root` sin contraseña). La base local `chatbot_db` ya está migrada desde el 2026-11-18.
 
 ## Pendientes
 
-- Programar backups de MySQL (`mysqldump` hacia S3): hoy los datos solo están en el volumen de la EC2.
+- Publicar las secciones en la EC2 (el usuario pidió no subirlo todavía). El código nuevo no funciona con la base vieja, así que en el servidor el orden es: respaldo con `mysqldump`, `git pull`, aplicar `migracion_secciones.sql` con `as_root < migracion_secciones.sql` y reconstruir `server` y `client`.
+- Programar backups de MySQL (`mysqldump` hacia S3): hoy los datos solo están en el volumen de la EC2. Ya se reemplazaron dos máquinas sin poder exportar su base, así que cualquier cambio hecho desde `/admin` se pierde con la máquina.
 - Configurar HTTPS. Sirve un dominio propio o, para empezar, uno gratuito como `<ip-con-guiones>.sslip.io` con Let's Encrypt. Requiere modificar `client/nginx.conf`, publicar el 443 y renovar el certificado automáticamente.
 - Resolver el acceso desde celular: en el PC carga, pero las visitas móviles no llegaban a Nginx. La causa probable es que el navegador móvil fuerza `https://` y el 443 no atiende. HTTPS lo resolvería.
 - Revisar el Security Group de la EC2 nueva: solo 22 (desde la IP del administrador) y 80.
