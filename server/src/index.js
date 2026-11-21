@@ -1,6 +1,7 @@
 import { env } from './config/env.js';
 import { pool, checkDbConnection } from './config/db.js';
 import { app } from './app.js';
+import { initGeo } from './services/geo.service.js';
 
 async function main() {
   try {
@@ -10,6 +11,8 @@ async function main() {
     console.error('❌ No se pudo conectar a MySQL:', err.message);
     process.exit(1);
   }
+
+  await initGeo();
 
   const server = app.listen(env.PORT, () => {
     console.log(`🚀 API escuchando en http://localhost:${env.PORT}`);

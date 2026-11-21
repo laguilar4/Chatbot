@@ -6,6 +6,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
+# Base de ubicación por IP (DB-IP, CC BY 4.0). Si la descarga falla, la API funciona y guarda los clics sin ubicación.
+# Docker reutiliza esta capa entre builds; para actualizarla cada mes: docker build --no-cache.
+COPY scripts ./scripts
+RUN node scripts/download-geoip.js geo/dbip-city-lite.mmdb || echo "GeoIP no disponible: los clics se guardarán sin ubicación"
+
 COPY src ./src
 
 USER node

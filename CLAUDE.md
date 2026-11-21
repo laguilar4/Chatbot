@@ -37,7 +37,10 @@ Vite incrusta las variables `VITE_*` en el bundle al compilar, así que se defin
 
 - **Scroll del chat** (`client/src/components/ChatBot/ChatWindow.jsx`): el último mensaje del usuario se lleva a la parte superior, y la lista de preguntas se oculta tras cada respuesta. Así la respuesta se lee desde el inicio. "Ver otras preguntas" vuelve a mostrar la lista, y también se puede escribir el número directamente.
 - **Flujo del chat por niveles** (`ChatWindow.jsx`): Preguntas → sección → subsección → pregunta → respuesta. La API pública devuelve una lista plana ordenada con `sectionName` y `subsectionName`, y el chat la agrupa. Los números que se escriben son la posición en la lista del paso actual (1, 2, 3...), no el `option_number`. Si una sección tiene una sola subsección con preguntas, ese paso se salta. Solo se muestran secciones y subsecciones visibles con al menos una pregunta visible.
-- **`trust proxy`** (`server/src/app.js`): activo solo en producción. Sin él, el rate limit de 120 peticiones por minuto trataría a todos los usuarios como la IP de Nginx.
+- **`trust proxy`** (`server/src/app.js`): activo solo en producción. Sin él, el rate limit de 120 peticiones por minuto trataría a todos los usuarios como la IP de Nginx, y todos los clics quedarían ubicados en la IP del servidor.
+- **Registro de clics** (`POST /api/clicks`, tabla `question_clicks`): el chat envía solo el id de la pregunta, con `keepalive` y sin esperar respuesta. El servidor busca la sección y la subsección y guarda una copia de los nombres, para que el historial no cambie al renombrar o borrar. Cuenta tanto el clic como el número escrito. Las preguntas ocultas no cuentan y el límite es de 30 clics por minuto por IP.
+- **Ubicación por IP** (`server/src/services/geo.service.js`): usa la base local gratuita DB-IP City Lite (CC BY 4.0, exige el crédito "IP Geolocation by DB-IP" que muestra el panel). La IP no se guarda ni se envía a terceros, solo el país, la región y la ciudad. El Dockerfile descarga la base al construir la imagen (unos 120 MB y unos 130 MB de RAM). En local se baja con `node scripts/download-geoip.js` a `server/geo/`, que está fuera de git. Sin la base, la API funciona igual y guarda los clics sin ubicación. Las IP locales salen como "Sin ubicación".
+- **Estadísticas** (`/api/admin/analytics`, pestaña Estadísticas): las fechas se guardan en UTC y se agrupan por día con `STATS_TZ` (por defecto `-05:00`, Colombia). Las gráficas son barras CSS de una sola serie, sin librería.
 - **Resolver de Nginx** (`client/nginx.conf`): `resolver 127.0.0.11` junto con la variable en `proxy_pass` evita que Nginx falle al arrancar si el backend aún no existe, o que conserve una IP vieja tras un reinicio.
 
 ## Servidor EC2
@@ -198,6 +201,7 @@ CREATE USER IF NOT EXISTS 'chatbot_user'@'%' IDENTIFIED BY '$DB_PW';
 GRANT SELECT, INSERT, UPDATE, DELETE ON chatbot_db.* TO 'chatbot_user'@'%';
 SQL
 as_root < seed_preguntas.sql
+as_root < analitica_clics.sql
 ```
 
 Si se exportó `questions.sql`, copiarlo al servidor y cargarlo después del seed con `as_root chatbot_db < questions.sql`. Reemplaza la tabla completa.
@@ -228,11 +232,13 @@ Estructura de tres niveles: `sections` → `subsections` → `questions` (cada p
 - `database.txt` no se puede ejecutar completo: la sección final son queries de referencia con `?` y da error de sintaxis en MySQL. El comando del README lo ejecuta entero, así que falla al llegar a esa parte.
 - `seed_preguntas.sql` tiene 3 secciones, 7 subsecciones y las 15 preguntas, con ids fijos. Se puede ejecutar varias veces porque actualiza por id y `option_number` en lugar de duplicar filas.
 - Las preguntas, secciones y subsecciones creadas o editadas desde `/admin` no llegan solas al seed. Hay que copiarlas a mano o quedarán fuera en una instalación nueva.
-- En local, MySQL corre con Laragon (`C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin`, usuario `root` sin contraseña). La base local `chatbot_db` ya está migrada desde el 2026-11-18.
+- **Clics:** `analitica_clics.sql` crea `question_clicks` y la vista `v_clics_preguntas` (columnas en español y hora de Colombia, pensada para Power BI). Se puede ejecutar varias veces.
+- **Power BI:** el 3306 no está publicado en la EC2. La vía simple es el botón "Descargar CSV (Power BI)" de la pestaña Estadísticas (`/api/admin/analytics/export`). Para conexión directa con la vista, usar un túnel SSH (`ssh -L 3307:<IP del contenedor mysql>:3306`) y un usuario de MySQL de solo lectura, nunca abrir el 3306.
+- En local, MySQL corre con Laragon (`C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin`, usuario `root` sin contraseña). La base local `chatbot_db` ya está migrada desde el 2026-11-18 y tiene la tabla de clics desde el 2026-11-21.
 
 ## Pendientes
 
-- Publicar las secciones en la EC2 (el usuario pidió no subirlo todavía). El código nuevo no funciona con la base vieja, así que en el servidor el orden es: respaldo con `mysqldump`, `git pull`, aplicar `migracion_secciones.sql` con `as_root < migracion_secciones.sql` y reconstruir `server` y `client`.
+- Publicar en la EC2 las secciones y las estadísticas (el usuario pidió no subirlo todavía). El código nuevo no funciona con la base vieja, así que en el servidor el orden es: respaldo con `mysqldump`, `git pull`, `as_root < migracion_secciones.sql`, `as_root < analitica_clics.sql` y reconstruir `server` (descarga la base GeoIP) y `client`. Después, comprobar en `docker logs server` el mensaje "Base GeoIP cargada".
 - Programar backups de MySQL (`mysqldump` hacia S3): hoy los datos solo están en el volumen de la EC2. Ya se reemplazaron dos máquinas sin poder exportar su base, así que cualquier cambio hecho desde `/admin` se pierde con la máquina.
 - Configurar HTTPS. Sirve un dominio propio o, para empezar, uno gratuito como `<ip-con-guiones>.sslip.io` con Let's Encrypt. Requiere modificar `client/nginx.conf`, publicar el 443 y renovar el certificado automáticamente.
 - Resolver el acceso desde celular: en el PC carga, pero las visitas móviles no llegaban a Nginx. La causa probable es que el navegador móvil fuerza `https://` y el 443 no atiende. HTTPS lo resolvería.

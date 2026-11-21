@@ -53,6 +53,9 @@ client/               → React 19 + Vite
 | GET    | `/api/admin/sections`       | `x-api-key` | Secciones con subsecciones y conteo de preguntas |
 | POST / PUT / DELETE | `/api/admin/sections[/:id]` | `x-api-key` | Administrar secciones |
 | POST / PUT / DELETE | `/api/admin/subsections[/:id]` | `x-api-key` | Administrar subsecciones |
+| POST   | `/api/clicks`               | —           | Registra el clic en una pregunta (`{ "questionId": 6 }`) |
+| GET    | `/api/admin/analytics?days=30` | `x-api-key` | Estadísticas de clics (sin `days` = todo) |
+| GET    | `/api/admin/analytics/export?days=30` | `x-api-key` | Clics en CSV para Power BI / Excel |
 | GET    | `/api/admin/questions`      | `x-api-key` | Todas las preguntas            |
 | GET    | `/api/admin/questions/:id`  | `x-api-key` | Una pregunta                   |
 | POST   | `/api/admin/questions`      | `x-api-key` | Crear                          |

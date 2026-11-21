@@ -4,12 +4,14 @@ import LoginForm from '../components/admin/LoginForm';
 import QuestionForm from '../components/admin/QuestionForm';
 import QuestionTable from '../components/admin/QuestionTable';
 import SectionManager from '../components/admin/SectionManager';
+import StatsPanel from '../components/admin/StatsPanel';
 import { useAdminQuestions } from '../hooks/useAdminQuestions';
 import { useAdminSections } from '../hooks/useAdminSections';
 import { questionsApi } from '../api/questionsApi';
 
 const STORAGE_KEY = 'chatbot_admin_key';
-const TABS = { QUESTIONS: 'questions', SECTIONS: 'sections' };
+const TABS = { QUESTIONS: 'questions', SECTIONS: 'sections', STATS: 'stats' };
+const TAB_LABELS = { [TABS.QUESTIONS]: 'Preguntas', [TABS.SECTIONS]: 'Secciones', [TABS.STATS]: 'Estadísticas' };
 
 const readKey = () => {
   try {
@@ -132,27 +134,32 @@ export default function AdminPage() {
           </div>
 
           <div className="admin__tabs" role="tablist" aria-label="Contenido del panel">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === TABS.QUESTIONS}
-              className={`admin__tab${tab === TABS.QUESTIONS ? ' is-active' : ''}`}
-              onClick={() => setTab(TABS.QUESTIONS)}
-            >
-              Preguntas
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === TABS.SECTIONS}
-              className={`admin__tab${tab === TABS.SECTIONS ? ' is-active' : ''}`}
-              onClick={() => setTab(TABS.SECTIONS)}
-            >
-              Secciones
-            </button>
+            {Object.values(TABS).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                className={`admin__tab${tab === value ? ' is-active' : ''}`}
+                onClick={() => setTab(value)}
+              >
+                {TAB_LABELS[value]}
+              </button>
+            ))}
           </div>
 
-          {tab === TABS.QUESTIONS ? (
+          {tab === TABS.STATS && <StatsPanel apiKey={apiKey} onUnauthorized={onUnauthorized} />}
+
+          {tab === TABS.SECTIONS && (
+            <SectionManager
+              sections={sections}
+              loading={sectionsState.loading}
+              error={sectionsState.error}
+              actions={sectionActions}
+            />
+          )}
+
+          {tab === TABS.QUESTIONS && (
             <>
               {notice && <p className="alert alert--success admin__notice" role="status">{notice}</p>}
               <div className="admin__grid">
@@ -176,13 +183,6 @@ export default function AdminPage() {
                 </section>
               </div>
             </>
-          ) : (
-            <SectionManager
-              sections={sections}
-              loading={sectionsState.loading}
-              error={sectionsState.error}
-              actions={sectionActions}
-            />
           )}
         </main>
       )}

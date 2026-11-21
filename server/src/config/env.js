@@ -11,6 +11,10 @@ const envSchema = z.object({
   DB_NAME: z.string().min(1),
   DB_CONNECTION_LIMIT: z.coerce.number().int().positive().default(10),
   ADMIN_API_KEY: z.string().min(8, 'ADMIN_API_KEY debe tener al menos 8 caracteres'),
+  // Base de DB-IP para ubicar los clics por país y ciudad (se descarga con scripts/download-geoip.js)
+  GEOIP_DB_PATH: z.string().default('geo/dbip-city-lite.mmdb'),
+  // Zona horaria para agrupar las estadísticas por día (Colombia no usa horario de verano)
+  STATS_TZ: z.string().regex(/^[+-]\d{2}:\d{2}$/, 'STATS_TZ debe tener el formato -05:00').default('-05:00'),
 });
 
 const parsed = envSchema.safeParse(process.env);

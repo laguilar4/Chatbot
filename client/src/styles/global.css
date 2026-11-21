@@ -212,3 +212,83 @@ code { background: #eef; padding: 1px 5px; border-radius: 4px; }
 .sec-form__check { margin: 0; }
 .sec-form__actions { display: flex; gap: 6px; margin-left: auto; }
 .sec-form__error { flex-basis: 100%; margin: 0; }
+
+/* Admin: estadísticas */
+.stats__toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+.stats__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.segmented { display: inline-flex; padding: 3px; border: 1px solid #dde6f3; border-radius: 10px; background: #fff; }
+.segmented__btn {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #5b6472;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.segmented__btn:hover { color: #102a5b; }
+.segmented__btn.is-active { background: #102a5b; color: #fff; }
+.segmented__btn:focus-visible { outline: 3px solid rgb(0 69 163 / 0.35); outline-offset: 1px; }
+
+.stats__tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; margin: 0 0 18px; }
+.stats__tiles > div { padding: 14px 16px; border: 1px solid #dde6f3; border-radius: 12px; background: #fff; }
+.stats__tiles dt { color: #5b6472; font-size: 13px; font-weight: 600; }
+.stats__tiles dd { margin: 4px 0 0; color: #102a5b; font-size: 1.6rem; font-weight: 800; }
+
+.stats__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.stats__card--wide { grid-column: 1 / -1; }
+@media (max-width: 860px) { .stats__grid { grid-template-columns: minmax(0, 1fr); } }
+.stats__empty { text-align: center; }
+.stats__note { margin: 18px 0 0; color: #5b6472; font-size: 12px; line-height: 1.5; }
+.stats__note a { color: #0045a3; }
+
+/* Barras horizontales: una serie, valor al final de la barra */
+.bars { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.bars__row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 4px 16px; border-radius: 6px; }
+.bars__row:hover .bars__bar { background: #102a5b; }
+.bars__text { display: flex; flex-direction: column; min-width: 0; }
+.bars__label { color: #1b223a; font-size: 14px; line-height: 1.35; }
+.bars__context { color: #5b6472; font-size: 12px; }
+.bars__plot { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bars__bar { flex: 0 1 auto; min-width: 3px; height: 14px; border-radius: 0 4px 4px 0; background: #0045a3; transition: background 0.15s; }
+.bars__value { flex-shrink: 0; color: #1b223a; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.bars__value small { color: #5b6472; font-weight: 600; }
+@media (max-width: 560px) { .bars__row { grid-template-columns: minmax(0, 1fr); } }
+
+/* Columnas por día */
+.cols__summary { margin: -8px 0 14px; color: #5b6472; font-size: 13px; }
+.cols { position: relative; padding-left: 36px; }
+.cols__max { position: absolute; top: -6px; left: 0; width: 30px; color: #5b6472; font-size: 11px; text-align: right; }
+.cols__plot {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 180px;
+  border-top: 1px solid #e7edf6;
+  border-bottom: 1px solid #cdd5e1;
+}
+.cols__slot { position: relative; display: flex; align-items: flex-end; justify-content: center; flex: 1 1 0; min-width: 0; height: 100%; outline: none; cursor: default; }
+.cols__col { width: 100%; max-width: 24px; min-height: 0; border-radius: 4px 4px 0 0; background: #0045a3; }
+.cols__slot:hover .cols__col, .cols__slot:focus-visible .cols__col { background: #102a5b; }
+.cols__tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 2;
+  display: none;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #1b223a;
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.cols__slot:hover .cols__tip, .cols__slot:focus-visible .cols__tip { display: block; }
+.cols__axis { display: flex; justify-content: space-between; margin-top: 6px; color: #5b6472; font-size: 12px; }
+.stats-table { margin-top: 14px; font-size: 13px; }
+.stats-table summary { color: #0045a3; font-weight: 700; cursor: pointer; }
+.stats-table .table { max-width: 320px; margin-top: 8px; }

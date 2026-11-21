@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePublicQuestions } from '../../hooks/usePublicQuestions';
+import { statsApi } from '../../api/statsApi';
 import { WHATSAPP_URL } from '../../config';
 import { CloseIcon, SendIcon, WhatsAppIcon } from './icons';
 
@@ -108,6 +109,7 @@ export default function ChatWindow({ onClose }) {
   };
 
   const selectQuestion = (target) => {
+    statsApi.recordClick(target.id); // para las estadísticas del panel y Power BI
     push(userMsg(target.question), botMsg(target.answer));
     setListVisible(false);
   };
