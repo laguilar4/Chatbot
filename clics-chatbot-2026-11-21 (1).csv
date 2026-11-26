@@ -1,0 +1,6 @@
+﻿id,fecha_hora,seccion,subseccion,numero_pregunta,pregunta,codigo_pais,pais,region,ciudad
+1,2026-11-21 19:49:30,Registro Académico,Inscripción y admisión,1,¿Cuáles son las modalidades de ingreso a los programas académicos?,CO,Colombia,Atlántico,Barranquilla
+2,2026-11-21 19:49:52,Registro Académico,Inscripción y admisión,1,¿Cuáles son las modalidades de ingreso a los programas académicos?,CO,Colombia,Atlántico,Barranquilla
+3,2026-11-21 19:50:06,Atención al Estudiante,Horarios de atención,15,¿Cuales son los horarios de atencion?,CO,Colombia,Atlántico,Barranquilla
+4,2026-11-21 19:50:16,Evaluación y Rendimiento Académico,Calificaciones,11,¿Cómo se compone la nota definitiva de un módulo?,CO,Colombia,Atlántico,Barranquilla
+5,2026-11-21 19:50:46,Evaluación y Rendimiento Académico,Asistencia y pérdida de módulos,14,¿Qué pasa si repruebo un módulo por segunda vez?,CO,Colombia,Atlántico,Barranquilla

@@ -45,7 +45,7 @@ Vite incrusta las variables `VITE_*` en el bundle al compilar, así que se defin
 
 ## Servidor EC2
 
-Chatbot desplegado el 2026-11-13 en `http://100.31.108.106`, con tres contenedores en la red `chatbot` y `restart=unless-stopped`. Reemplaza a las EC2 anteriores (`54.227.69.64` y `52.91.92.95`). Ninguna respondía por SSH al cambiar de máquina, así que no se pudieron exportar sus datos y la base se cargó solo con el seed.
+Chatbot desplegado el 2026-11-25 en `http://52.91.96.185` (EC2 t3.medium), con secciones y estadísticas, y tres contenedores en la red `chatbot` con `restart=unless-stopped`. Reemplaza a las EC2 anteriores (`34.233.122.123`, `54.227.69.64`, `52.91.92.95` y `100.31.108.106`). La de `34.233.122.123` no respondía por SSH al cambiar de máquina, así que no se pudieron exportar sus datos y la base se cargó solo con el seed. Los clics empezaron en cero. El 2026-11-25 se reemplazó todo el contenido por las 268 preguntas de `PreguntasRespuestas.xlsx` y se borraron los clics; el respaldo previo está en `~/backups/` del servidor.
 
 - `mysql` (imagen `mysql:8.4`, con `--performance-schema=OFF` para ahorrar memoria): sin puertos publicados, datos en el volumen `chatbot_mysql_data`.
 - `server`: API, sin puertos publicados, con variables en `~/proyectos/chatbot/server/.env`.
@@ -65,22 +65,22 @@ docker run -d --name client --network chatbot --restart unless-stopped -p 80:80 
 
 Al usar `docker exec -i` dentro de un script enviado por `ssh ... bash -s`, el comando consume el resto del script. Ejecutar el script desde un archivo o usar `</dev/null`.
 
-- IP pública `100.31.108.106`, usuario `ec2-user`, misma llave `chatbot.pem`.
+- IP pública `52.91.96.185`, usuario `ec2-user`, misma llave `chatbot.pem`.
 - Amazon Linux 2023, x86_64, 4 GB de RAM sin swap y 50 GB de disco.
-- Instalado: Docker (activo al arrancar, `ec2-user` lo usa sin `sudo`), Docker Compose (plugin en `/usr/local/lib/docker/cli-plugins`), Buildx, git y rsync.
+- Instalado: Docker 25 (activo al arrancar, `ec2-user` lo usa sin `sudo`), Docker Compose (plugin en `/usr/local/lib/docker/cli-plugins`), Buildx, git y rsync.
 - Los proyectos van en `/home/ec2-user/proyectos`.
 - Solo un proyecto puede usar el puerto 80. Los demás necesitan otro puerto o un proxy inverso por dominio.
 
 Conexión desde la raíz del proyecto, con la llave `chatbot.pem`:
 
 ```bash
-ssh -i chatbot.pem ec2-user@100.31.108.106
+ssh -i chatbot.pem ec2-user@52.91.96.185
 ```
 
 Copia del proyecto desde Git Bash, sin llave, `.env` ni carpetas pesadas:
 
 ```bash
-tar --exclude=node_modules --exclude=dist --exclude=.git --exclude='*.pem' --exclude='.env' -czf - . | ssh -i chatbot.pem ec2-user@100.31.108.106 'mkdir -p ~/proyectos/chatbot && tar -xzf - -C ~/proyectos/chatbot'
+tar --exclude=node_modules --exclude=dist --exclude=.git --exclude='*.pem' --exclude='.env' -czf - . | ssh -i chatbot.pem ec2-user@52.91.96.185 'mkdir -p ~/proyectos/chatbot && tar -xzf - -C ~/proyectos/chatbot'
 ```
 
 ### Puertos del Security Group
@@ -108,7 +108,7 @@ La clave no se guarda en este archivo ni en git, porque `CLAUDE.md` está en el 
 
 ### Tamaño de la instancia
 
-Con 4 GB sobra memoria: tras el despliegue quedaron unos 2,8 GB disponibles. El proyecto también funcionó en una instancia de 1 GB, pero solo con 2 GB de swap y MySQL sin `performance_schema`; sin swap, el build de Vite o MySQL pueden quedarse sin memoria. La opción económica razonable es una t3.small (2 GB).
+Con 4 GB sobra memoria: tras el despliegue, con la base GeoIP cargada, quedaron unos 2,7 GB disponibles. El proyecto también funcionó en una instancia de 1 GB, pero solo con 2 GB de swap y MySQL sin `performance_schema`; sin swap, el build de Vite o MySQL pueden quedarse sin memoria. La opción económica razonable es una t3.small (2 GB).
 
 ## Recrear todo en una máquina nueva
 
@@ -155,7 +155,7 @@ git clone https://github.com/laguilar4/Chatbot.git ~/proyectos/chatbot
 
 **3. Crear los secretos**
 
-Sustituir `<IP>` y `<CLAVE_ADMIN>`. La clave se le pide al usuario, y si tiene caracteres especiales debe mantenerse entre comillas simples. En los despliegues del 2026-11-11 y 2026-11-13 se reutilizó la del `server/.env` local, enviada por `ssh` a un archivo temporal sin mostrarla.
+Sustituir `<IP>` y `<CLAVE_ADMIN>`. La clave se le pide al usuario, y si tiene caracteres especiales debe mantenerse entre comillas simples. En los despliegues del 2026-11-11, 2026-11-13, 2026-11-21 y 2026-11-25 se reutilizó la del `server/.env` local, enviada por `ssh` a un archivo temporal sin mostrarla.
 
 ```bash
 cd ~/proyectos/chatbot
@@ -204,7 +204,9 @@ as_root < seed_preguntas.sql
 as_root < analitica_clics.sql
 ```
 
-Si se exportó `questions.sql`, copiarlo al servidor y cargarlo después del seed con `as_root chatbot_db < questions.sql`. Reemplaza la tabla completa.
+Si se exportó la base de la máquina vieja, no usar el seed: cargar el respaldo completo con `as_root chatbot_db < respaldo.sql` en lugar de las tablas y el seed. Si ese respaldo es de antes de las secciones, aplicar después `migracion_secciones.sql`, y en cualquier caso `analitica_clics.sql`.
+
+Para actualizar una máquina que ya tiene una versión anterior (sin secciones), el orden es: respaldo con `mysqldump`, `git pull`, `as_root < migracion_secciones.sql`, `as_root < analitica_clics.sql` y reconstruir `server` y `client`. El código nuevo no funciona con la base vieja.
 
 **5. Construir y levantar la aplicación**
 
@@ -217,7 +219,7 @@ docker run -d --name client --network chatbot --restart unless-stopped -p 80:80 
 
 **6. Verificar**
 
-- `docker logs server` muestra la conexión a MySQL y la API escuchando.
+- `docker logs server` muestra la conexión a MySQL, "Base GeoIP cargada" y la API escuchando.
 - Desde fuera, `http://<IP>/`, `/admin`, `/api/health` y `/api/questions` responden 200.
 - `/api/admin/questions` responde 401 sin clave y 200 con `x-api-key`.
 - Desde fuera, los puertos 3306 y 4000 no responden.
@@ -230,7 +232,7 @@ Estructura de tres niveles: `sections` → `subsections` → `questions` (cada p
 - **Instalación nueva:** las tablas de `database.txt` (las tres `CREATE TABLE`) y luego `seed_preguntas.sql`.
 - **Base existente sin secciones:** `migracion_secciones.sql`, una sola vez y con respaldo previo. Crea las tablas, ubica las preguntas 1 a 15 por número y deja cualquier otra en "Atención al Estudiante > Otras preguntas". Después se puede ejecutar el seed.
 - `database.txt` no se puede ejecutar completo: la sección final son queries de referencia con `?` y da error de sintaxis en MySQL. El comando del README lo ejecuta entero, así que falla al llegar a esa parte.
-- `seed_preguntas.sql` tiene 3 secciones, 7 subsecciones y las 15 preguntas, con ids fijos. Se puede ejecutar varias veces porque actualiza por id y `option_number` en lugar de duplicar filas.
+- `seed_preguntas.sql` se genera desde `PreguntasRespuestas.xlsx` (hoja "Preguntas y respuestas", encabezados en la fila 4: Seccion, Subseccion, Pregunta, Respuesta): 21 secciones, 40 subsecciones y 268 preguntas, con ids fijos en el orden del Excel (`option_number` = id). Al generarlo se quita el número inicial de las subsecciones ("1. Orientación y oferta" queda "Orientación y oferta") porque el chat ya numera las opciones. **Reemplaza todo el contenido**: borra preguntas, subsecciones y secciones (también lo creado desde `/admin`) y conserva los clics con referencias en NULL. Se puede ejecutar varias veces con el mismo resultado.
 - Las preguntas, secciones y subsecciones creadas o editadas desde `/admin` no llegan solas al seed. Hay que copiarlas a mano o quedarán fuera en una instalación nueva.
 - **Clics:** `analitica_clics.sql` crea `question_clicks` y la vista `v_clics_preguntas` (columnas en español y hora de Colombia, pensada para Power BI). Se puede ejecutar varias veces.
 - **Power BI:** el 3306 no está publicado en la EC2. La vía simple es el botón "Descargar CSV (Power BI)" de la pestaña Estadísticas (`/api/admin/analytics/export`). Para conexión directa con la vista, usar un túnel SSH (`ssh -L 3307:<IP del contenedor mysql>:3306`) y un usuario de MySQL de solo lectura, nunca abrir el 3306.
@@ -238,7 +240,6 @@ Estructura de tres niveles: `sections` → `subsections` → `questions` (cada p
 
 ## Pendientes
 
-- Publicar en la EC2 las secciones y las estadísticas (el usuario pidió no subirlo todavía). El código nuevo no funciona con la base vieja, así que en el servidor el orden es: respaldo con `mysqldump`, `git pull`, `as_root < migracion_secciones.sql`, `as_root < analitica_clics.sql` y reconstruir `server` (descarga la base GeoIP) y `client`. Después, comprobar en `docker logs server` el mensaje "Base GeoIP cargada".
 - Programar backups de MySQL (`mysqldump` hacia S3): hoy los datos solo están en el volumen de la EC2. Ya se reemplazaron dos máquinas sin poder exportar su base, así que cualquier cambio hecho desde `/admin` se pierde con la máquina.
 - Configurar HTTPS. Sirve un dominio propio o, para empezar, uno gratuito como `<ip-con-guiones>.sslip.io` con Let's Encrypt. Requiere modificar `client/nginx.conf`, publicar el 443 y renovar el certificado automáticamente.
 - Resolver el acceso desde celular: en el PC carga, pero las visitas móviles no llegaban a Nginx. La causa probable es que el navegador móvil fuerza `https://` y el 443 no atiende. HTTPS lo resolvería.

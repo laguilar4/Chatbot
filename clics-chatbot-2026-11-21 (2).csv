@@ -1,0 +1,17 @@
+﻿id,fecha_hora,seccion,subseccion,numero_pregunta,pregunta,codigo_pais,pais,region,ciudad
+1,2026-11-21 19:49:30,Registro Académico,Inscripción y admisión,1,¿Cuáles son las modalidades de ingreso a los programas académicos?,CO,Colombia,Atlántico,Barranquilla
+2,2026-11-21 19:49:52,Registro Académico,Inscripción y admisión,1,¿Cuáles son las modalidades de ingreso a los programas académicos?,CO,Colombia,Atlántico,Barranquilla
+3,2026-11-21 19:50:06,Atención al Estudiante,Horarios de atención,15,¿Cuales son los horarios de atencion?,CO,Colombia,Atlántico,Barranquilla
+4,2026-11-21 19:50:16,Evaluación y Rendimiento Académico,Calificaciones,11,¿Cómo se compone la nota definitiva de un módulo?,CO,Colombia,Atlántico,Barranquilla
+5,2026-11-21 19:50:46,Evaluación y Rendimiento Académico,Asistencia y pérdida de módulos,14,¿Qué pasa si repruebo un módulo por segunda vez?,CO,Colombia,Atlántico,Barranquilla
+6,2026-11-21 20:03:38,Registro Académico,Inscripción y admisión,2,¿Qué requisitos necesito para inscribirme como estudiante nuevo a un nivel Técnico Profesional?,CO,Colombia,Atlántico,Barranquilla
+7,2026-11-21 20:03:42,Evaluación y Rendimiento Académico,Calificaciones,12,¿Cuál es la nota mínima aprobatoria para un módulo?,CO,Colombia,Atlántico,Barranquilla
+8,2026-11-21 20:03:47,Atención al Estudiante,Horarios de atención,15,¿Cuales son los horarios de atencion?,CO,Colombia,Atlántico,Barranquilla
+9,2026-11-21 20:03:50,Atención al Estudiante,Horarios de atención,15,¿Cuales son los horarios de atencion?,CO,Colombia,Atlántico,Barranquilla
+10,2026-11-21 20:03:56,Registro Académico,Transferencias y reingresos,7,¿Cuánto tiempo tengo para solicitar un reingreso si me retiro de la institución?,CO,Colombia,Atlántico,Barranquilla
+11,2026-11-21 20:04:04,Registro Académico,Matrícula y pagos,10,¿En qué casos puedo solicitar la congelación del valor de la matrícula?,CO,Colombia,Atlántico,Barranquilla
+12,2026-11-21 20:04:11,Registro Académico,Matrícula y pagos,10,¿En qué casos puedo solicitar la congelación del valor de la matrícula?,CO,Colombia,Atlántico,Barranquilla
+13,2026-11-21 20:04:25,Atención al Estudiante,Horarios de atención,15,¿Cuales son los horarios de atencion?,CO,Colombia,Atlántico,Soledad
+14,2026-11-21 20:04:30,Evaluación y Rendimiento Académico,Calificaciones,12,¿Cuál es la nota mínima aprobatoria para un módulo?,CO,Colombia,Atlántico,Barranquilla
+15,2026-11-21 20:05:12,Registro Académico,Inscripción y admisión,1,¿Cuáles son las modalidades de ingreso a los programas académicos?,CO,Colombia,Bogota D.C.,Bogotá
+16,2026-11-21 20:07:42,Prueba de chatbot,Prueba de Subseccion,16,Esto es una pregunta.,CO,Colombia,Atlántico,Barranquilla
