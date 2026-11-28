@@ -37,6 +37,7 @@ Vite incrusta las variables `VITE_*` en el bundle al compilar, así que se defin
 
 - **Scroll del chat** (`client/src/components/ChatBot/ChatWindow.jsx`): el último mensaje del usuario se lleva a la parte superior, y la lista de preguntas se oculta tras cada respuesta. Así la respuesta se lee desde el inicio. "Ver otras preguntas" vuelve a mostrar la lista, y también se puede escribir el número directamente.
 - **Flujo del chat por niveles** (`ChatWindow.jsx`): Preguntas → sección → subsección → pregunta → respuesta. La API pública devuelve una lista plana ordenada con `sectionName` y `subsectionName`, y el chat la agrupa. Los números que se escriben son la posición en la lista del paso actual (1, 2, 3...), no el `option_number`. Si una sección tiene una sola subsección con preguntas, ese paso se salta. Solo se muestran secciones y subsecciones visibles con al menos una pregunta visible.
+- **Burbuja de bienvenida** (`client/src/components/ChatBot/ChatBot.jsx`): en la primera visita, a los 1,2 s, aparece sobre el búho una burbuja que explica dónde está el chat, y el búho late mientras se muestra. Se cierra con "Entendido", con la X, con "Abrir el chat" o al abrir el chat, y se guarda `cb-tip-visto` en `localStorage` para no volver a mostrarla. Si el navegador bloquea `localStorage`, puede salir en cada visita. Se agregó porque los usuarios no identificaban el chatbot.
 - **`trust proxy`** (`server/src/app.js`): activo solo en producción. Sin él, el rate limit de 120 peticiones por minuto trataría a todos los usuarios como la IP de Nginx, y todos los clics quedarían ubicados en la IP del servidor.
 - **Registro de clics** (`POST /api/clicks`, tabla `question_clicks`): el chat envía solo el id de la pregunta, con `keepalive` y sin esperar respuesta. El servidor busca la sección y la subsección y guarda una copia de los nombres, para que el historial no cambie al renombrar o borrar. Cuenta tanto el clic como el número escrito. Las preguntas ocultas no cuentan y el límite es de 30 clics por minuto por IP.
 - **Ubicación por IP** (`server/src/services/geo.service.js`): usa la base local gratuita DB-IP City Lite (CC BY 4.0, exige el crédito "IP Geolocation by DB-IP" que muestra el panel). La IP no se guarda ni se envía a terceros, solo el país, la región y la ciudad. El Dockerfile descarga la base al construir la imagen (unos 120 MB y unos 130 MB de RAM). En local se baja con `node scripts/download-geoip.js` a `server/geo/`, que está fuera de git. Sin la base, la API funciona igual y guarda los clics sin ubicación. Las IP locales salen como "Sin ubicación".
@@ -45,7 +46,9 @@ Vite incrusta las variables `VITE_*` en el bundle al compilar, así que se defin
 
 ## Servidor EC2
 
-Chatbot desplegado el 2026-11-25 en `http://52.91.96.185` (EC2 t3.medium), con secciones y estadísticas, y tres contenedores en la red `chatbot` con `restart=unless-stopped`. Reemplaza a las EC2 anteriores (`34.233.122.123`, `54.227.69.64`, `52.91.92.95` y `100.31.108.106`). La de `34.233.122.123` no respondía por SSH al cambiar de máquina, así que no se pudieron exportar sus datos y la base se cargó solo con el seed. Los clics empezaron en cero. El 2026-11-25 se reemplazó todo el contenido por las 268 preguntas de `PreguntasRespuestas.xlsx` y se borraron los clics; el respaldo previo está en `~/backups/` del servidor.
+> **Las máquinas se pierden sin aviso.** Entre el 2026-11-11 y el 2026-11-28 se reemplazaron seis EC2: cada una dejó de responder por SSH y apareció otra con IP nueva. Por eso: (1) todo lo que deba sobrevivir tiene que estar en GitHub, porque la máquina nueva clona desde ahí; (2) los clics y los cambios hechos desde `/admin` solo viven en la EC2, así que hay que exportarlos mientras la máquina responde (ver "Rescatar los datos de la máquina actual"); (3) antes de desplegar, comprobar con `git status` y `git log origin/main` que no queden cambios locales sin subir.
+
+Chatbot desplegado el 2026-11-28 en `http://18.234.195.226` (EC2 t3.medium), con el commit `8d105c8` (268 preguntas de `PreguntasRespuestas.xlsx`) más la burbuja de bienvenida, copiada con `scp` (`client/src/components/ChatBot/ChatBot.jsx` y `ChatBot.css`) porque aún no estaba en GitHub, y tres contenedores en la red `chatbot` con `restart=unless-stopped`. Reemplaza a las EC2 anteriores (`3.85.126.194`, `52.91.96.185`, `34.233.122.123`, `54.227.69.64`, `52.91.92.95` y `100.31.108.106`). La de `3.85.126.194` no respondía por SSH al cambiar de máquina, así que no se pudieron exportar sus datos; la base se cargó con el seed y los clics empezaron en cero. Esos dos archivos figuran como modificados en el `git status` del servidor: tras subirlos a GitHub, ejecutar `git checkout -- client/src/components/ChatBot` antes del `git pull`.
 
 - `mysql` (imagen `mysql:8.4`, con `--performance-schema=OFF` para ahorrar memoria): sin puertos publicados, datos en el volumen `chatbot_mysql_data`.
 - `server`: API, sin puertos publicados, con variables en `~/proyectos/chatbot/server/.env`.
@@ -65,7 +68,7 @@ docker run -d --name client --network chatbot --restart unless-stopped -p 80:80 
 
 Al usar `docker exec -i` dentro de un script enviado por `ssh ... bash -s`, el comando consume el resto del script. Ejecutar el script desde un archivo o usar `</dev/null`.
 
-- IP pública `52.91.96.185`, usuario `ec2-user`, misma llave `chatbot.pem`.
+- IP pública `18.234.195.226`, usuario `ec2-user`, misma llave `chatbot.pem`.
 - Amazon Linux 2023, x86_64, 4 GB de RAM sin swap y 50 GB de disco.
 - Instalado: Docker 25 (activo al arrancar, `ec2-user` lo usa sin `sudo`), Docker Compose (plugin en `/usr/local/lib/docker/cli-plugins`), Buildx, git y rsync.
 - Los proyectos van en `/home/ec2-user/proyectos`.
@@ -74,13 +77,13 @@ Al usar `docker exec -i` dentro de un script enviado por `ssh ... bash -s`, el c
 Conexión desde la raíz del proyecto, con la llave `chatbot.pem`:
 
 ```bash
-ssh -i chatbot.pem ec2-user@52.91.96.185
+ssh -i chatbot.pem ec2-user@18.234.195.226
 ```
 
 Copia del proyecto desde Git Bash, sin llave, `.env` ni carpetas pesadas:
 
 ```bash
-tar --exclude=node_modules --exclude=dist --exclude=.git --exclude='*.pem' --exclude='.env' -czf - . | ssh -i chatbot.pem ec2-user@52.91.96.185 'mkdir -p ~/proyectos/chatbot && tar -xzf - -C ~/proyectos/chatbot'
+tar --exclude=node_modules --exclude=dist --exclude=.git --exclude='*.pem' --exclude='.env' -czf - . | ssh -i chatbot.pem ec2-user@18.234.195.226 'mkdir -p ~/proyectos/chatbot && tar -xzf - -C ~/proyectos/chatbot'
 ```
 
 ### Puertos del Security Group
@@ -110,12 +113,24 @@ La clave no se guarda en este archivo ni en git, porque `CLAUDE.md` está en el 
 
 Con 4 GB sobra memoria: tras el despliegue, con la base GeoIP cargada, quedaron unos 2,7 GB disponibles. El proyecto también funcionó en una instancia de 1 GB, pero solo con 2 GB de swap y MySQL sin `performance_schema`; sin swap, el build de Vite o MySQL pueden quedarse sin memoria. La opción económica razonable es una t3.small (2 GB).
 
+### Rescatar los datos de la máquina actual
+
+Mientras la EC2 responda, desde la raíz del proyecto local (Git Bash). El primer comando guarda la base completa, y el segundo deja los clics en el formato de `seed_clics.sql` (un `INSERT` por fila, con ids):
+
+```bash
+ssh -i chatbot.pem ec2-user@<IP> 'docker exec mysql sh -c "MYSQL_PWD=\$MYSQL_ROOT_PASSWORD exec mysqldump -h127.0.0.1 -uroot --no-tablespaces --default-character-set=utf8mb4 chatbot_db"' </dev/null > respaldo-$(date +%Y%m%d).sql
+ssh -i chatbot.pem ec2-user@<IP> 'docker exec mysql sh -c "MYSQL_PWD=\$MYSQL_ROOT_PASSWORD exec mysqldump -h127.0.0.1 -uroot --no-tablespaces --default-character-set=utf8mb4 --no-create-info --skip-triggers --complete-insert --skip-extended-insert --compact chatbot_db question_clicks"' </dev/null > clics.sql
+```
+
+Para actualizar `seed_clics.sql`, conservar su encabezado (`START TRANSACTION`, `DELETE FROM question_clicks`) y reemplazar los `INSERT` por los de `clics.sql`. El 2026-11-28 se hizo así con 210 clics.
+
 ## Recrear todo en una máquina nueva
 
 Guía para Amazon Linux 2023 con usuario `ec2-user`. Sustituir `<IP>` por la IP pública nueva y actualizar la sección "Servidor EC2" al terminar. Ejecutar los scripts desde un archivo en el servidor, no con `ssh ... bash -s`.
 
 **1. Antes de empezar**
 
+- En el PC, `git status` limpio y `git log origin/main` con el último commit: la máquina nueva solo recibe lo que está en GitHub.
 - Security Group: 22 solo desde la IP del administrador y 80 desde `0.0.0.0/0`. Agregar 443 solo si se configura HTTPS.
 - Si la máquina vieja sigue activa y tiene preguntas nuevas creadas desde `/admin`, exportarlas para no perderlas:
 
@@ -147,7 +162,7 @@ sudo install -D -m 0755 $B /usr/local/lib/docker/cli-plugins/docker-compose
 rm -f $B $B.sha256
 ```
 
-Cerrar la sesión SSH y volver a entrar para usar Docker sin `sudo`. Luego clonar el proyecto:
+Cerrar la sesión SSH y volver a entrar para usar Docker sin `sudo` (o usar `sudo docker` en la misma sesión, como en los despliegues automatizados). Luego clonar el proyecto:
 
 ```bash
 git clone https://github.com/laguilar4/Chatbot.git ~/proyectos/chatbot
@@ -155,7 +170,7 @@ git clone https://github.com/laguilar4/Chatbot.git ~/proyectos/chatbot
 
 **3. Crear los secretos**
 
-Sustituir `<IP>` y `<CLAVE_ADMIN>`. La clave se le pide al usuario, y si tiene caracteres especiales debe mantenerse entre comillas simples. En los despliegues del 2026-11-11, 2026-11-13, 2026-11-21 y 2026-11-25 se reutilizó la del `server/.env` local, enviada por `ssh` a un archivo temporal sin mostrarla.
+Sustituir `<IP>` y `<CLAVE_ADMIN>`. La clave se le pide al usuario, y si tiene caracteres especiales debe mantenerse entre comillas simples. En los despliegues del 2026-11-11, 2026-11-13, 2026-11-21, 2026-11-25, 2026-11-26 y 2026-11-28 se reutilizó la del `server/.env` local, enviada por `ssh` a un archivo temporal sin mostrarla.
 
 ```bash
 cd ~/proyectos/chatbot
@@ -202,7 +217,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON chatbot_db.* TO 'chatbot_user'@'%';
 SQL
 as_root < seed_preguntas.sql
 as_root < analitica_clics.sql
+# Opcional: recuperar el historial de clics guardado en el repositorio
+as_root < seed_clics.sql
 ```
+
+`seed_clics.sql` borra los clics existentes, así que solo se carga en una máquina recién creada, nunca en una que ya esté recibiendo visitas.
 
 Si se exportó la base de la máquina vieja, no usar el seed: cargar el respaldo completo con `as_root chatbot_db < respaldo.sql` en lugar de las tablas y el seed. Si ese respaldo es de antes de las secciones, aplicar después `migracion_secciones.sql`, y en cualquier caso `analitica_clics.sql`.
 
@@ -232,15 +251,17 @@ Estructura de tres niveles: `sections` → `subsections` → `questions` (cada p
 - **Instalación nueva:** las tablas de `database.txt` (las tres `CREATE TABLE`) y luego `seed_preguntas.sql`.
 - **Base existente sin secciones:** `migracion_secciones.sql`, una sola vez y con respaldo previo. Crea las tablas, ubica las preguntas 1 a 15 por número y deja cualquier otra en "Atención al Estudiante > Otras preguntas". Después se puede ejecutar el seed.
 - `database.txt` no se puede ejecutar completo: la sección final son queries de referencia con `?` y da error de sintaxis en MySQL. El comando del README lo ejecuta entero, así que falla al llegar a esa parte.
-- `seed_preguntas.sql` se genera desde `PreguntasRespuestas.xlsx` (hoja "Preguntas y respuestas", encabezados en la fila 4: Seccion, Subseccion, Pregunta, Respuesta): 21 secciones, 40 subsecciones y 268 preguntas, con ids fijos en el orden del Excel (`option_number` = id). Al generarlo se quita el número inicial de las subsecciones ("1. Orientación y oferta" queda "Orientación y oferta") porque el chat ya numera las opciones. **Reemplaza todo el contenido**: borra preguntas, subsecciones y secciones (también lo creado desde `/admin`) y conserva los clics con referencias en NULL. Se puede ejecutar varias veces con el mismo resultado.
+- `seed_preguntas.sql` se genera desde `PreguntasRespuestas.xlsx` (hoja "Preguntas y respuestas", encabezados en la fila 4: Seccion, Subseccion, Pregunta, Respuesta): 21 secciones, 40 subsecciones y 268 preguntas, con ids fijos en el orden del Excel (`option_number` = id). Se regenera con `python scripts/generar_seed_preguntas.py PreguntasRespuestas.xlsx seed_preguntas.sql` (requiere `pip install openpyxl`); no editarlo a mano. Al generarlo se quita el número inicial de las subsecciones ("1. Orientación y oferta" queda "Orientación y oferta") porque el chat ya numera las opciones. **Reemplaza todo el contenido**: borra preguntas, subsecciones y secciones (también lo creado desde `/admin`) y conserva los clics con referencias en NULL. Se puede ejecutar varias veces con el mismo resultado.
 - Las preguntas, secciones y subsecciones creadas o editadas desde `/admin` no llegan solas al seed. Hay que copiarlas a mano o quedarán fuera en una instalación nueva.
 - **Clics:** `analitica_clics.sql` crea `question_clicks` y la vista `v_clics_preguntas` (columnas en español y hora de Colombia, pensada para Power BI). Se puede ejecutar varias veces.
+- `seed_clics.sql`: copia de los 210 clics de la EC2 `18.234.195.226` exportados el 2026-11-28 (fechas en UTC, con los ids de `seed_preguntas.sql`). **Reemplaza todo el historial de clics**, así que no se debe ejecutar en producción si allí hay clics más nuevos. Va después de `seed_preguntas.sql` y `analitica_clics.sql`. La base local se cargó con él el 2026-11-28.
 - **Power BI:** el 3306 no está publicado en la EC2. La vía simple es el botón "Descargar CSV (Power BI)" de la pestaña Estadísticas (`/api/admin/analytics/export`). Para conexión directa con la vista, usar un túnel SSH (`ssh -L 3307:<IP del contenedor mysql>:3306`) y un usuario de MySQL de solo lectura, nunca abrir el 3306.
-- En local, MySQL corre con Laragon (`C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin`, usuario `root` sin contraseña). La base local `chatbot_db` ya está migrada desde el 2026-11-18 y tiene la tabla de clics desde el 2026-11-21.
+- En local, MySQL corre con Laragon (`C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin`, usuario `root` sin contraseña). La base local `chatbot_db` tiene desde el 2026-11-28 las 268 preguntas de `seed_preguntas.sql` y los 210 clics de `seed_clics.sql`; los respaldos previos están en `C:\Users\lagui\backups\`. Si Laragon no está abierto, MySQL se inicia con `mysqld.exe --defaults-file=my.ini` desde `C:\laragon\bin\mysql\mysql-8.4.3-winx64`.
 
 ## Pendientes
 
-- Programar backups de MySQL (`mysqldump` hacia S3): hoy los datos solo están en el volumen de la EC2. Ya se reemplazaron dos máquinas sin poder exportar su base, así que cualquier cambio hecho desde `/admin` se pierde con la máquina.
+- Hacer commit y push de los cambios del 2026-11-28: burbuja de bienvenida (`ChatBot.jsx`, `ChatBot.css`), `seed_clics.sql`, `scripts/generar_seed_preguntas.py` y este `CLAUDE.md`. Hasta entonces, una máquina nueva clonada desde GitHub no los tendrá.
+- Programar backups de MySQL (`mysqldump` hacia S3): hoy los datos solo están en el volumen de la EC2. Ya se reemplazaron cinco máquinas sin poder exportar su base, así que cualquier cambio hecho desde `/admin` se pierde con la máquina.
 - Configurar HTTPS. Sirve un dominio propio o, para empezar, uno gratuito como `<ip-con-guiones>.sslip.io` con Let's Encrypt. Requiere modificar `client/nginx.conf`, publicar el 443 y renovar el certificado automáticamente.
 - Resolver el acceso desde celular: en el PC carga, pero las visitas móviles no llegaban a Nginx. La causa probable es que el navegador móvil fuerza `https://` y el 443 no atiende. HTTPS lo resolvería.
 - Revisar el Security Group de la EC2 nueva: solo 22 (desde la IP del administrador) y 80.
