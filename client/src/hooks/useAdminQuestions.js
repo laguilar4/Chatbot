@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { questionsApi } from '../api/questionsApi';
 
 /** CRUD de preguntas para el panel de administración. */
-export function useAdminQuestions(apiKey, onUnauthorized) {
+export function useAdminQuestions(enabled, onUnauthorized) {
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -17,11 +17,11 @@ export function useAdminQuestions(apiKey, onUnauthorized) {
 
   const refresh = useCallback(
     async (signal) => {
-      if (!apiKey) return;
+      if (!enabled) return;
       setLoading(true);
       setError('');
       try {
-        setQuestions(await questionsApi.listAll(apiKey, signal));
+        setQuestions(await questionsApi.listAll(signal));
       } catch (err) {
         if (err.name === 'AbortError') return;
         if (err.status === 401) onUnauthorized?.();
@@ -30,7 +30,7 @@ export function useAdminQuestions(apiKey, onUnauthorized) {
         setLoading(false);
       }
     },
-    [apiKey, onUnauthorized],
+    [enabled, onUnauthorized],
   );
 
   useEffect(() => {
@@ -42,26 +42,26 @@ export function useAdminQuestions(apiKey, onUnauthorized) {
   // El servidor devuelve la lista ordenada por sección, subsección y número; se recarga tras cada cambio.
   const create = useCallback(
     async (data) => {
-      await questionsApi.create(apiKey, data).catch(handleError);
+      await questionsApi.create(data).catch(handleError);
       await refresh();
     },
-    [apiKey, handleError, refresh],
+    [handleError, refresh],
   );
 
   const update = useCallback(
     async (id, data) => {
-      await questionsApi.update(apiKey, id, data).catch(handleError);
+      await questionsApi.update(id, data).catch(handleError);
       await refresh();
     },
-    [apiKey, handleError, refresh],
+    [handleError, refresh],
   );
 
   const remove = useCallback(
     async (id) => {
-      await questionsApi.remove(apiKey, id).catch(handleError);
+      await questionsApi.remove(id).catch(handleError);
       setQuestions((prev) => prev.filter((q) => q.id !== id));
     },
-    [apiKey, handleError],
+    [handleError],
   );
 
   return { questions, loading, error, refresh, create, update, remove };

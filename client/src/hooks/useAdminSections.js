@@ -2,18 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { sectionsApi } from '../api/sectionsApi';
 
 /** Secciones y subsecciones para el panel de administración. Cada cambio recarga la lista. */
-export function useAdminSections(apiKey, onUnauthorized) {
+export function useAdminSections(enabled, onUnauthorized) {
   const [sections, setSections] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const refresh = useCallback(
     async (signal) => {
-      if (!apiKey) return;
+      if (!enabled) return;
       setLoading(true);
       setError('');
       try {
-        setSections(await sectionsApi.list(apiKey, signal));
+        setSections(await sectionsApi.list(signal));
       } catch (err) {
         if (err.name === 'AbortError') return;
         if (err.status === 401) onUnauthorized?.();
@@ -22,7 +22,7 @@ export function useAdminSections(apiKey, onUnauthorized) {
         setLoading(false);
       }
     },
-    [apiKey, onUnauthorized],
+    [enabled, onUnauthorized],
   );
 
   useEffect(() => {
@@ -46,14 +46,14 @@ export function useAdminSections(apiKey, onUnauthorized) {
 
   const actions = useMemo(
     () => ({
-      createSection: (data) => run(() => sectionsApi.createSection(apiKey, data)),
-      updateSection: (id, data) => run(() => sectionsApi.updateSection(apiKey, id, data)),
-      removeSection: (id) => run(() => sectionsApi.removeSection(apiKey, id)),
-      createSubsection: (data) => run(() => sectionsApi.createSubsection(apiKey, data)),
-      updateSubsection: (id, data) => run(() => sectionsApi.updateSubsection(apiKey, id, data)),
-      removeSubsection: (id) => run(() => sectionsApi.removeSubsection(apiKey, id)),
+      createSection: (data) => run(() => sectionsApi.createSection(data)),
+      updateSection: (id, data) => run(() => sectionsApi.updateSection(id, data)),
+      removeSection: (id) => run(() => sectionsApi.removeSection(id)),
+      createSubsection: (data) => run(() => sectionsApi.createSubsection(data)),
+      updateSubsection: (id, data) => run(() => sectionsApi.updateSubsection(id, data)),
+      removeSubsection: (id) => run(() => sectionsApi.removeSubsection(id)),
     }),
-    [apiKey, run],
+    [run],
   );
 
   return { sections, loading, error, refresh, actions };

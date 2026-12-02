@@ -13,10 +13,10 @@ const NAV_LINKS = [
 ];
 
 const TEAM = [
-  'María Angelica Peña Pérez',
-  'Sebastián Mendoza Torres',
-  'Wendy Miranda Hincapié',
-  'Bryan Botello Vázquez',
+  'María Angélica Peña Pérez',
+  'Sebastián Andrés Mendoza Torres',
+  'Wendy Loraine Miranda Hincapié',
+  'Bryans Stiven Botello Vásquez',
 ];
 
 const initials = (name) =>
@@ -155,9 +155,16 @@ export default function HomePage() {
 
       <footer className="site-footer">
         <div className="site-container site-footer__inner">
-          <p>
-            Proyecto de grado de {TEAM.join(', ')}. Sitio de demostración: no es el portal oficial de la institución.
-          </p>
+          <div>
+            <p>
+              Proyecto de grado de {TEAM.join(', ')}. Sitio de demostración: no es el portal oficial de la institución.
+            </p>
+            <p className="site-footer__privacy">
+              Privacidad: el asistente virtual registra de forma anónima las preguntas consultadas y la ciudad aproximada
+              de la conexión. La dirección IP no se guarda (Ley 1581 de 2012).{' '}
+              <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a>
+            </p>
+          </div>
           <Link to="/admin">Administración</Link>
         </div>
       </footer>

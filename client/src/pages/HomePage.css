@@ -178,3 +178,6 @@
 .site-footer__inner { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px 32px; }
 .site-footer p { max-width: 720px; margin-bottom: 0; line-height: 1.5; }
 .site-footer a { color: #fff; font-weight: 700; }
+
+.site-footer__privacy { margin-top: 10px; font-size: 13px; color: #b9c6dc; }
+.site-footer__privacy a { color: #dde6f3; }

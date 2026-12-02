@@ -13,6 +13,7 @@ export async function request(path, { method = 'GET', body, headers, signal } = 
   const res = await fetch(`${API_URL}${path}`, {
     method,
     signal,
+    credentials: 'same-origin', // la sesión del panel viaja en una cookie HttpOnly
     headers: {
       ...(body !== undefined && { 'Content-Type': 'application/json' }),
       ...headers,

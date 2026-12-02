@@ -1,21 +1,14 @@
 import { request } from './httpClient';
 
-const adminHeaders = (apiKey) => ({ 'x-api-key': apiKey });
-
+// Las rutas de administración usan la cookie de sesión (no hace falta enviar claves).
 export const sectionsApi = {
-  list: (apiKey, signal) => request('/admin/sections', { headers: adminHeaders(apiKey), signal }),
+  list: (signal) => request('/admin/sections', { signal }),
 
-  createSection: (apiKey, data) =>
-    request('/admin/sections', { method: 'POST', body: data, headers: adminHeaders(apiKey) }),
-  updateSection: (apiKey, id, data) =>
-    request(`/admin/sections/${id}`, { method: 'PUT', body: data, headers: adminHeaders(apiKey) }),
-  removeSection: (apiKey, id) =>
-    request(`/admin/sections/${id}`, { method: 'DELETE', headers: adminHeaders(apiKey) }),
+  createSection: (data) => request('/admin/sections', { method: 'POST', body: data }),
+  updateSection: (id, data) => request(`/admin/sections/${id}`, { method: 'PUT', body: data }),
+  removeSection: (id) => request(`/admin/sections/${id}`, { method: 'DELETE' }),
 
-  createSubsection: (apiKey, data) =>
-    request('/admin/subsections', { method: 'POST', body: data, headers: adminHeaders(apiKey) }),
-  updateSubsection: (apiKey, id, data) =>
-    request(`/admin/subsections/${id}`, { method: 'PUT', body: data, headers: adminHeaders(apiKey) }),
-  removeSubsection: (apiKey, id) =>
-    request(`/admin/subsections/${id}`, { method: 'DELETE', headers: adminHeaders(apiKey) }),
+  createSubsection: (data) => request('/admin/subsections', { method: 'POST', body: data }),
+  updateSubsection: (id, data) => request(`/admin/subsections/${id}`, { method: 'PUT', body: data }),
+  removeSubsection: (id) => request(`/admin/subsections/${id}`, { method: 'DELETE' }),
 };

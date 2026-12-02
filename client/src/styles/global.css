@@ -292,3 +292,12 @@ code { background: #eef; padding: 1px 5px; border-radius: 4px; }
 .stats-table { margin-top: 14px; font-size: 13px; }
 .stats-table summary { color: #0045a3; font-weight: 700; cursor: pointer; }
 .stats-table .table { max-width: 320px; margin-top: 8px; }
+
+/* ---------- Correcciones de la revisión: indicadores, auditoría y pie de la página ---------- */
+.stats__tiles small { display: block; margin-top: 2px; font-size: 12px; }
+.stats__unanswered { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.stats__unanswered li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; background: #f5f8fc; font-size: 14px; }
+.stats__unanswered small { white-space: nowrap; }
+.audit__header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.admin-topbar__user { font-size: 14px; }
+.admin__checking { text-align: center; margin: 60px 16px; }

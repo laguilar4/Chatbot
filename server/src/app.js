@@ -5,7 +5,8 @@ import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
 import { publicQuestionRouter, adminQuestionRouter } from './routes/question.routes.js';
 import { adminSectionRouter, adminSubsectionRouter } from './routes/section.routes.js';
-import { publicClickRouter, adminAnalyticsRouter } from './routes/click.routes.js';
+import { publicClickRouter, chatRouter, adminAnalyticsRouter } from './routes/click.routes.js';
+import { authRouter } from './routes/auth.routes.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 
 export const app = express();
@@ -23,6 +24,8 @@ app.use(
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/questions', publicQuestionRouter);
+app.use('/api/chat', chatRouter);
+app.use('/api/admin', authRouter); // /login, /logout, /me y /audit
 app.use('/api/admin/questions', adminQuestionRouter);
 app.use('/api/admin/sections', adminSectionRouter);
 app.use('/api/admin/subsections', adminSubsectionRouter);

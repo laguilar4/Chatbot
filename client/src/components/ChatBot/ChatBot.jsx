@@ -26,6 +26,8 @@ function markTipSeen() {
 export default function ChatBot() {
   const [open, setOpen] = useState(false);
   const [showTip, setShowTip] = useState(false);
+  // Cada clic en la X flotante pide a la ventana que se cierre (y pida la valoración si corresponde).
+  const [closeSignal, setCloseSignal] = useState(0);
 
   useEffect(() => {
     if (tipAlreadySeen()) return undefined;
@@ -40,7 +42,8 @@ export default function ChatBot() {
 
   const toggleChat = () => {
     if (showTip) dismissTip();
-    setOpen((o) => !o);
+    if (open) setCloseSignal((n) => n + 1);
+    else setOpen(true);
   };
 
   const openFromTip = () => {
@@ -50,7 +53,7 @@ export default function ChatBot() {
 
   return (
     <div className="cb-root">
-      {open && <ChatWindow onClose={() => setOpen(false)} />}
+      {open && <ChatWindow onClose={() => setOpen(false)} closeSignal={closeSignal} />}
 
       {showTip && !open && (
         <div className="cb-tip" role="dialog" aria-labelledby="cb-tip-title" aria-describedby="cb-tip-text">

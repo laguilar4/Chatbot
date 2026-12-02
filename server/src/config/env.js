@@ -10,7 +10,14 @@ const envSchema = z.object({
   DB_PASSWORD: z.string().default(''),
   DB_NAME: z.string().min(1),
   DB_CONNECTION_LIMIT: z.coerce.number().int().positive().default(10),
-  ADMIN_API_KEY: z.string().min(8, 'ADMIN_API_KEY debe tener al menos 8 caracteres'),
+  // Solo se usa para crear el primer administrador ("admin") si la tabla admin_users está vacía.
+  ADMIN_API_KEY: z.string().min(8, 'ADMIN_API_KEY debe tener al menos 8 caracteres').optional(),
+  // Cookie de sesión del panel: activar COOKIE_SECURE=true cuando el sitio use HTTPS.
+  COOKIE_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  ADMIN_SESSION_HOURS: z.coerce.number().int().min(1).max(72).default(8),
   // Base de DB-IP para ubicar los clics por país y ciudad (se descarga con scripts/download-geoip.js)
   GEOIP_DB_PATH: z.string().default('geo/dbip-city-lite.mmdb'),
   // Zona horaria para agrupar las estadísticas por día (Colombia no usa horario de verano)

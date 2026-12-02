@@ -2,6 +2,7 @@ import { env } from './config/env.js';
 import { pool, checkDbConnection } from './config/db.js';
 import { app } from './app.js';
 import { initGeo } from './services/geo.service.js';
+import { authService } from './services/auth.service.js';
 
 async function main() {
   try {
@@ -9,6 +10,13 @@ async function main() {
     console.log('✅ Conectado a MySQL');
   } catch (err) {
     console.error('❌ No se pudo conectar a MySQL:', err.message);
+    process.exit(1);
+  }
+
+  try {
+    await authService.ensureInitialAdmin();
+  } catch (err) {
+    console.error('❌ No se pudo revisar los administradores (¿falta ejecutar migracion_v2.sql?):', err.message);
     process.exit(1);
   }
 

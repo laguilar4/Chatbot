@@ -114,7 +114,7 @@ function DailyColumns({ series }) {
 }
 
 /** Pestaña de estadísticas: qué preguntas, secciones y subsecciones se consultan, y desde dónde. */
-export default function StatsPanel({ apiKey, onUnauthorized }) {
+export default function StatsPanel({ onUnauthorized }) {
   const [days, setDays] = useState(30);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -126,7 +126,7 @@ export default function StatsPanel({ apiKey, onUnauthorized }) {
       setLoading(true);
       setError('');
       try {
-        setData(await statsApi.get(apiKey, days, signal));
+        setData(await statsApi.get(days, signal));
       } catch (err) {
         if (err.name === 'AbortError') return;
         if (err.status === 401) onUnauthorized?.();
@@ -135,7 +135,7 @@ export default function StatsPanel({ apiKey, onUnauthorized }) {
         setLoading(false);
       }
     },
-    [apiKey, days, onUnauthorized],
+    [days, onUnauthorized],
   );
 
   useEffect(() => {
@@ -144,15 +144,15 @@ export default function StatsPanel({ apiKey, onUnauthorized }) {
     return () => controller.abort();
   }, [load]);
 
-  const download = async () => {
+  const download = async (kind) => {
     setDownloading(true);
     setError('');
     try {
-      const blob = await statsApi.exportCsv(apiKey, days);
+      const blob = kind === 'sesiones' ? await statsApi.exportSessionsCsv(days) : await statsApi.exportCsv(days);
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `clics-chatbot-${todayInColombia()}.csv`;
+      link.download = `${kind}-chatbot-${todayInColombia()}.csv`;
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -164,6 +164,9 @@ export default function StatsPanel({ apiKey, onUnauthorized }) {
   };
 
   const total = data?.totals.clicks ?? 0;
+  const t = data?.totals;
+  const confirmed = (t?.resueltasSi ?? 0) + (t?.resueltasNo ?? 0);
+  const pct = (part, whole) => (whole ? `${Math.round((part / whole) * 100)} %` : '—');
   const withKeys = (list, keyOf) => (list ?? []).map((item, i) => ({ ...item, key: keyOf(item) ?? `sin-${i}` }));
 
   return (
@@ -186,7 +189,10 @@ export default function StatsPanel({ apiKey, onUnauthorized }) {
           <button type="button" className="btn btn--sm" onClick={() => load()} disabled={loading}>
             {loading ? 'Cargando...' : 'Actualizar'}
           </button>
-          <button type="button" className="btn btn--primary btn--sm" onClick={download} disabled={downloading || !total}>
+          <button type="button" className="btn btn--sm" onClick={() => download('sesiones')} disabled={downloading || !t?.sesiones}>
+            CSV de sesiones
+          </button>
+          <button type="button" className="btn btn--primary btn--sm" onClick={() => download('consultas')} disabled={downloading || !t?.consultas}>
             {downloading ? 'Descargando...' : 'Descargar CSV (Power BI)'}
           </button>
         </div>
@@ -197,16 +203,31 @@ export default function StatsPanel({ apiKey, onUnauthorized }) {
       {data && (
         <>
           <dl className="stats__tiles">
-            <div><dt>Clics en preguntas</dt><dd>{fmt(total)}</dd></div>
-            <div><dt>Preguntas consultadas</dt><dd>{fmt(data.totals.questions)}</dd></div>
-            <div><dt>Países</dt><dd>{fmt(data.totals.countries)}</dd></div>
-            <div><dt>Ciudades</dt><dd>{fmt(data.totals.cities)}</dd></div>
+            <div><dt>Consultas</dt><dd>{fmt(t.consultas)}</dd></div>
+            <div><dt>Preguntas consultadas</dt><dd>{fmt(t.questions)}</dd></div>
+            <div><dt>Países</dt><dd>{fmt(t.countries)}</dd></div>
+            <div><dt>Ciudades</dt><dd>{fmt(t.cities)}</dd></div>
+          </dl>
+          <dl className="stats__tiles">
+            <div title="Respuestas marcadas como útiles sobre el total de respuestas confirmadas">
+              <dt>Resolvió la duda</dt><dd>{pct(t.resueltasSi, confirmed)}</dd>
+              <small className="muted">{fmt(t.resueltasSi)} sí · {fmt(t.resueltasNo)} no</small>
+            </div>
+            <div>
+              <dt>Preguntas libres</dt><dd>{fmt(t.libres)}</dd>
+              <small className="muted">{fmt(t.sinRespuesta)} sin respuesta</small>
+            </div>
+            <div><dt>Derivadas a WhatsApp</dt><dd>{fmt(t.derivadas)}</dd></div>
+            <div>
+              <dt>Satisfacción (1 a 5)</dt><dd>{t.satisfaccion ?? '—'}</dd>
+              <small className="muted">{fmt(t.valoradas)} de {fmt(t.sesiones)} sesiones</small>
+            </div>
           </dl>
 
-          {total === 0 ? (
+          {t.consultas === 0 ? (
             <section className="card stats__empty">
-              <h2 className="card__title">Todavía no hay clics en este periodo</h2>
-              <p className="muted">Cada vez que alguien abre una pregunta en el chat se registra aquí.</p>
+              <h2 className="card__title">Todavía no hay consultas en este periodo</h2>
+              <p className="muted">Cada vez que alguien abre o escribe una pregunta en el chat se registra aquí.</p>
             </section>
           ) : (
             <div className="stats__grid">
@@ -230,8 +251,19 @@ export default function StatsPanel({ apiKey, onUnauthorized }) {
                 <h2 className="card__title">Ciudades</h2>
                 <BarList items={withKeys(data.byCity, (i) => (i.label ? `${i.context}-${i.label}` : null))} total={total} />
               </section>
+              {data.unanswered?.length > 0 && (
+                <section className="card stats__card stats__card--wide">
+                  <h2 className="card__title">Preguntas libres sin respuesta</h2>
+                  <p className="muted">Lo que la gente escribió y el chatbot no supo responder: guía para ampliar las preguntas.</p>
+                  <ul className="stats__unanswered">
+                    {data.unanswered.map((u) => (
+                      <li key={u.id}><span>{u.text}</span><small className="muted">{u.fecha}</small></li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               <section className="card stats__card stats__card--wide">
-                <h2 className="card__title">Clics por día</h2>
+                <h2 className="card__title">Consultas por día</h2>
                 <DailyColumns series={fillDays(data.byDay, days)} />
               </section>
             </div>

@@ -1,45 +1,59 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import LoginForm from '../components/admin/LoginForm';
 import QuestionForm from '../components/admin/QuestionForm';
 import QuestionTable from '../components/admin/QuestionTable';
 import SectionManager from '../components/admin/SectionManager';
 import StatsPanel from '../components/admin/StatsPanel';
+import AuditPanel from '../components/admin/AuditPanel';
 import { useAdminQuestions } from '../hooks/useAdminQuestions';
 import { useAdminSections } from '../hooks/useAdminSections';
-import { questionsApi } from '../api/questionsApi';
+import { authApi } from '../api/authApi';
 
-const STORAGE_KEY = 'chatbot_admin_key';
-const TABS = { QUESTIONS: 'questions', SECTIONS: 'sections', STATS: 'stats' };
-const TAB_LABELS = { [TABS.QUESTIONS]: 'Preguntas', [TABS.SECTIONS]: 'Secciones', [TABS.STATS]: 'Estadísticas' };
-
-const readKey = () => {
-  try {
-    return sessionStorage.getItem(STORAGE_KEY) ?? '';
-  } catch {
-    return '';
-  }
+const TABS = { QUESTIONS: 'questions', SECTIONS: 'sections', STATS: 'stats', AUDIT: 'audit' };
+const TAB_LABELS = {
+  [TABS.QUESTIONS]: 'Preguntas',
+  [TABS.SECTIONS]: 'Secciones',
+  [TABS.STATS]: 'Estadísticas',
+  [TABS.AUDIT]: 'Auditoría',
 };
 
 export default function AdminPage() {
-  const [apiKey, setApiKey] = useState(readKey);
+  // Usuario con sesión iniciada (la sesión vive en una cookie HttpOnly que el navegador envía sola).
+  const [user, setUser] = useState(null);
+  const [checking, setChecking] = useState(true);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState('');
   const [tab, setTab] = useState(TABS.QUESTIONS);
 
-  const logout = useCallback((message = '') => {
-    try {
-      sessionStorage.removeItem(STORAGE_KEY);
-    } catch { /* noop */ }
-    setApiKey('');
+  // Al abrir el panel se comprueba si ya hay una sesión vigente.
+  useEffect(() => {
+    const controller = new AbortController();
+    authApi
+      .me(controller.signal)
+      .then((me) => setUser(me))
+      .catch(() => {})
+      .finally(() => setChecking(false));
+    return () => controller.abort();
+  }, []);
+
+  const endSession = useCallback((message = '') => {
+    setUser(null);
     setEditing(null);
     setLoginError(message);
   }, []);
 
-  const onUnauthorized = useCallback(() => logout('Sesión inválida, ingresa la clave de nuevo.'), [logout]);
-  const { questions, loading, error, refresh, create, update, remove } = useAdminQuestions(apiKey, onUnauthorized);
-  const sectionsState = useAdminSections(apiKey, onUnauthorized);
+  const logout = async () => {
+    await authApi.logout().catch(() => {});
+    endSession();
+  };
+
+  const onUnauthorized = useCallback(() => endSession('Tu sesión venció. Ingresa de nuevo.'), [endSession]);
+  const enabled = Boolean(user);
+  const { questions, loading, error, refresh, create, update, remove } = useAdminQuestions(enabled, onUnauthorized);
+  const sectionsState = useAdminSections(enabled, onUnauthorized);
   const { sections, refresh: refreshSections } = sectionsState;
 
   const nextNumber = useMemo(
@@ -57,16 +71,15 @@ export default function AdminPage() {
     return Object.fromEntries(Object.entries(sectionsState.actions).map(([name, fn]) => [name, withRefresh(fn)]));
   }, [sectionsState.actions, refresh]);
 
-  const handleLogin = async (key) => {
+  const handleLogin = async (username, password) => {
     setLoginError('');
+    setLoggingIn(true);
     try {
-      await questionsApi.listAll(key); // valida la clave antes de guardarla
-      try {
-        sessionStorage.setItem(STORAGE_KEY, key);
-      } catch { /* noop */ }
-      setApiKey(key);
+      setUser(await authApi.login(username, password));
     } catch (err) {
-      setLoginError(err.status === 401 ? 'Clave incorrecta' : err.message);
+      setLoginError(err.message);
+    } finally {
+      setLoggingIn(false);
     }
   };
 
@@ -107,17 +120,22 @@ export default function AdminPage() {
           </Link>
           <nav className="admin-topbar__nav">
             <Link to="/" className="btn btn--ghost btn--sm">Ver sitio</Link>
-            {apiKey && (
-              <button type="button" className="btn btn--sm" onClick={() => logout()}>
-                Cerrar sesión
-              </button>
+            {user && (
+              <>
+                <span className="muted admin-topbar__user">{user.username}</span>
+                <button type="button" className="btn btn--sm" onClick={logout}>
+                  Cerrar sesión
+                </button>
+              </>
             )}
           </nav>
         </div>
       </header>
 
-      {!apiKey ? (
-        <LoginForm onLogin={handleLogin} error={loginError} />
+      {checking ? (
+        <p className="muted admin__checking">Cargando...</p>
+      ) : !user ? (
+        <LoginForm onLogin={handleLogin} error={loginError} busy={loggingIn} />
       ) : (
         <main className="admin">
           <div className="admin__intro">
@@ -148,7 +166,9 @@ export default function AdminPage() {
             ))}
           </div>
 
-          {tab === TABS.STATS && <StatsPanel apiKey={apiKey} onUnauthorized={onUnauthorized} />}
+          {tab === TABS.STATS && <StatsPanel onUnauthorized={onUnauthorized} />}
+
+          {tab === TABS.AUDIT && <AuditPanel onUnauthorized={onUnauthorized} />}
 
           {tab === TABS.SECTIONS && (
             <SectionManager

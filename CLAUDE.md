@@ -23,11 +23,12 @@ docker run -d --name client --network chatbot --restart unless-stopped -p 80:80 
 ### Reglas del despliegue
 
 - El contenedor del backend debe llamarse `server`, porque `client/nginx.conf` lo busca con ese nombre.
-- `server/.env` no está en git y las imágenes no lo incluyen. Hay que crearlo en la EC2 con `NODE_ENV=production` y una `ADMIN_API_KEY` larga y nueva.
+- `server/.env` no está en git y las imágenes no lo incluyen. Hay que crearlo en la EC2 con `NODE_ENV=production`. `ADMIN_API_KEY` ya no es una clave de acceso: solo es la contraseña con la que se crea el usuario `admin` si la tabla `admin_users` está vacía al arrancar.
 - `DB_HOST` no puede ser `localhost`, porque dentro del contenedor apunta al propio contenedor. Usar el endpoint de RDS o la IP privada de MySQL.
 - Si MySQL corre en la misma EC2, el usuario `'chatbot_user'@'localhost'` de `database.txt` no sirve desde Docker. Hay que crearlo para la red de Docker y hacer que MySQL acepte conexiones fuera de `127.0.0.1`.
 - En el Security Group abrir solo el 80 (y el 443 con HTTPS). Nunca publicar el 4000: `trust proxy` confía en `X-Forwarded-For`, y con acceso directo esa cabecera se podría falsificar para evadir el rate limit.
-- Sin HTTPS, la clave de admin viaja sin cifrar cada vez que se usa `/admin`.
+- Sin HTTPS, la contraseña del panel viaja sin cifrar al iniciar sesión. Al configurar HTTPS, poner `COOKIE_SECURE=true` en `server/.env` y recrear `server`.
+- Antes de levantar `server` con el código nuevo hay que ejecutar `migracion_v2.sql`: sin las tablas `admin_users` y `chat_sessions`, la API se detiene al arrancar con un mensaje que lo indica.
 
 ### Variables del cliente
 
@@ -39,7 +40,15 @@ Vite incrusta las variables `VITE_*` en el bundle al compilar, así que se defin
 - **Flujo del chat por niveles** (`ChatWindow.jsx`): Preguntas → sección → subsección → pregunta → respuesta. La API pública devuelve una lista plana ordenada con `sectionName` y `subsectionName`, y el chat la agrupa. Los números que se escriben son la posición en la lista del paso actual (1, 2, 3...), no el `option_number`. Si una sección tiene una sola subsección con preguntas, ese paso se salta. Solo se muestran secciones y subsecciones visibles con al menos una pregunta visible.
 - **Burbuja de bienvenida** (`client/src/components/ChatBot/ChatBot.jsx`): en la primera visita, a los 1,2 s, aparece sobre el búho una burbuja que explica dónde está el chat, y el búho late mientras se muestra. Se cierra con "Entendido", con la X, con "Abrir el chat" o al abrir el chat, y se guarda `cb-tip-visto` en `localStorage` para no volver a mostrarla. Si el navegador bloquea `localStorage`, puede salir en cada visita. Se agregó porque los usuarios no identificaban el chatbot.
 - **`trust proxy`** (`server/src/app.js`): activo solo en producción. Sin él, el rate limit de 120 peticiones por minuto trataría a todos los usuarios como la IP de Nginx, y todos los clics quedarían ubicados en la IP del servidor.
-- **Registro de clics** (`POST /api/clicks`, tabla `question_clicks`): el chat envía solo el id de la pregunta, con `keepalive` y sin esperar respuesta. El servidor busca la sección y la subsección y guarda una copia de los nombres, para que el historial no cambie al renombrar o borrar. Cuenta tanto el clic como el número escrito. Las preguntas ocultas no cuentan y el límite es de 30 clics por minuto por IP.
+- **Registro de consultas** (`/api/chat/*`, tablas `chat_sessions` y `question_clicks`, desde el 2026-12-01): hechas a partir de la revisión del documento técnico, alineadas con la tesis.
+  - Cada pestaña crea una sesión con UUID aleatorio (`sessionStorage` `cb-sesion`). Con `?origen=banco_prueba|tarea_asignada|prueba_tecnica` en la URL, la sesión y sus consultas quedan marcadas para el piloto; sin él, el origen es `menu` o `pregunta_libre`.
+  - Cada consulta guarda `origin`, `result` (`respondida`, `sin_respuesta`, `derivada`), `resolved` («¿Esta respuesta resolvió tu duda?»), `derivation` (`whatsapp`) y una copia de los nombres de pregunta, subsección y sección para que el historial no cambie al renombrar o borrar.
+  - **Pregunta libre** («Escribir mi pregunta»): búsqueda por palabras clave en el navegador (`client/src/utils/search.js`) sobre las preguntas ya descargadas. Al enviar se registra como `sin_respuesta`; si la persona elige un resultado, pasa a `respondida` con esa pregunta. El texto se guarda sin correos ni números de 6 o más dígitos (`sanitizeQueryText`) y como máximo 300 caracteres.
+  - Al pasar a WhatsApp se muestra un aviso de que la conversación sale del sistema, y se marca como derivada la última consulta (o se registra una nueva). La ventana de WhatsApp se abre dentro del clic para que el navegador no la bloquee.
+  - Al cerrar el chat, si hubo consultas, se pide una valoración de 1 a 5, una sola vez por sesión (se guarda en `chat_sessions.satisfaction`).
+  - Solo se puede confirmar o derivar una consulta enviando el `sessionId` de su sesión. Límites: 30 consultas o derivaciones por minuto por IP. `POST /api/clicks` se mantiene por compatibilidad.
+- **Aviso de privacidad** (`ChatWindow.jsx`): antes de usar el chat por primera vez hay que aceptar un aviso (Ley 1581, sin IP guardada, atribución DB-IP), que se recuerda en `localStorage` `cb-privacidad-v1`. El pie de la página principal también muestra el aviso y «IP Geolocation by DB-IP».
+- **Panel con usuarios** (desde el 2026-12-01): usuario y contraseña con bcrypt (`admin_users`), sesión en la cookie HttpOnly `cb_admin` (SameSite=Strict, ruta `/api/admin`, 8 horas, `Secure` con `COOKIE_SECURE=true`) cuyo token solo se guarda como SHA-256 en `admin_sessions`. Hay un máximo de 5 intentos fallidos cada 15 minutos por IP. Los ingresos, las salidas, los intentos fallidos y cada cambio de preguntas, secciones y subsecciones quedan en `admin_audit`, visible en la pestaña Auditoría. La cabecera `x-api-key` ya no se acepta.
 - **Ubicación por IP** (`server/src/services/geo.service.js`): usa la base local gratuita DB-IP City Lite (CC BY 4.0, exige el crédito "IP Geolocation by DB-IP" que muestra el panel). La IP no se guarda ni se envía a terceros, solo el país, la región y la ciudad. El Dockerfile descarga la base al construir la imagen (unos 120 MB y unos 130 MB de RAM). En local se baja con `node scripts/download-geoip.js` a `server/geo/`, que está fuera de git. Sin la base, la API funciona igual y guarda los clics sin ubicación. Las IP locales salen como "Sin ubicación".
 - **Estadísticas** (`/api/admin/analytics`, pestaña Estadísticas): las fechas se guardan en UTC y se agrupan por día con `STATS_TZ` (por defecto `-05:00`, Colombia). Las gráficas son barras CSS de una sola serie, sin librería.
 - **Resolver de Nginx** (`client/nginx.conf`): `resolver 127.0.0.11` junto con la variable en `proxy_pass` evita que Nginx falle al arrancar si el backend aún no existe, o que conserve una IP vieja tras un reinicio.
@@ -98,16 +107,17 @@ No abrir el 4000 ni el 3306. Las reglas de salida se dejan con todo permitido.
 
 Si se abre el 3306, sigue sin ser accesible porque el contenedor no lo publica, pero conviene cerrar esa regla. El 443 no tiene efecto mientras Nginx escuche solo en el 80.
 
-### Cambiar `ADMIN_API_KEY`
+### Usuarios del panel
 
-Docker solo lee `--env-file` al crear el contenedor, así que `docker restart` no aplica el cambio. Editar `server/.env` y recrear la API:
+Para crear un administrador o cambiar su contraseña (mínimo 10 caracteres, se pide sin mostrarla):
 
 ```bash
-docker rm -f server
-docker run -d --name server --network chatbot --restart unless-stopped --env-file server/.env chatbot-server
+docker exec -it server node scripts/create-admin.js <usuario>
 ```
 
-La clave no se guarda en este archivo ni en git, porque `CLAUDE.md` está en el repositorio. Está en `server/.env` del servidor y del entorno local, y en una máquina nueva hay que preguntársela al usuario.
+En local: `node --env-file=.env scripts/create-admin.js <usuario>` desde `server/`. `ADMIN_API_KEY` solo crea el usuario `admin` cuando no existe ningún administrador; cambiarla después no cambia la contraseña. Docker solo lee `--env-file` al crear el contenedor, así que los cambios de `server/.env` (por ejemplo `COOKIE_SECURE`) exigen recrear `server`, no basta `docker restart`.
+
+La contraseña no se guarda en este archivo ni en git, porque `CLAUDE.md` está en el repositorio. Está en `server/.env` del servidor y del entorno local, y en una máquina nueva hay que preguntársela al usuario. Hasta el 2026-12-01, `server/.env.example` contenía la clave real y quedó en el historial de GitHub: ver Pendientes.
 
 ### Tamaño de la instancia
 
@@ -217,6 +227,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON chatbot_db.* TO 'chatbot_user'@'%';
 SQL
 as_root < seed_preguntas.sql
 as_root < analitica_clics.sql
+as_root < migracion_v2.sql
 # Opcional: recuperar el historial de clics guardado en el repositorio
 as_root < seed_clics.sql
 ```
@@ -225,7 +236,7 @@ as_root < seed_clics.sql
 
 Si se exportó la base de la máquina vieja, no usar el seed: cargar el respaldo completo con `as_root chatbot_db < respaldo.sql` en lugar de las tablas y el seed. Si ese respaldo es de antes de las secciones, aplicar después `migracion_secciones.sql`, y en cualquier caso `analitica_clics.sql`.
 
-Para actualizar una máquina que ya tiene una versión anterior (sin secciones), el orden es: respaldo con `mysqldump`, `git pull`, `as_root < migracion_secciones.sql`, `as_root < analitica_clics.sql` y reconstruir `server` y `client`. El código nuevo no funciona con la base vieja.
+Para actualizar una máquina que ya tiene una versión anterior, el orden es: respaldo con `mysqldump`, `git pull`, `as_root < migracion_secciones.sql` (solo si aún no tiene secciones), `as_root < analitica_clics.sql`, `as_root < migracion_v2.sql`, y reconstruir `server` y `client`. El código nuevo no funciona con la base vieja.
 
 **5. Construir y levantar la aplicación**
 
@@ -240,7 +251,7 @@ docker run -d --name client --network chatbot --restart unless-stopped -p 80:80 
 
 - `docker logs server` muestra la conexión a MySQL, "Base GeoIP cargada" y la API escuchando.
 - Desde fuera, `http://<IP>/`, `/admin`, `/api/health` y `/api/questions` responden 200.
-- `/api/admin/questions` responde 401 sin clave y 200 con `x-api-key`.
+- `/api/admin/questions` responde 401 sin sesión. En `/admin` se ingresa con el usuario `admin` y la contraseña de `ADMIN_API_KEY`, y la pestaña Auditoría muestra el ingreso.
 - Desde fuera, los puertos 3306 y 4000 no responden.
 - La página abre en un navegador real, también en el celular. `curl` no detecta los problemas de redirección a HTTPS.
 
@@ -253,17 +264,21 @@ Estructura de tres niveles: `sections` → `subsections` → `questions` (cada p
 - `database.txt` no se puede ejecutar completo: la sección final son queries de referencia con `?` y da error de sintaxis en MySQL. El comando del README lo ejecuta entero, así que falla al llegar a esa parte.
 - `seed_preguntas.sql` se genera desde `PreguntasRespuestas.xlsx` (hoja "Preguntas y respuestas", encabezados en la fila 4: Seccion, Subseccion, Pregunta, Respuesta): 21 secciones, 40 subsecciones y 268 preguntas, con ids fijos en el orden del Excel (`option_number` = id). Se regenera con `python scripts/generar_seed_preguntas.py PreguntasRespuestas.xlsx seed_preguntas.sql` (requiere `pip install openpyxl`); no editarlo a mano. Al generarlo se quita el número inicial de las subsecciones ("1. Orientación y oferta" queda "Orientación y oferta") porque el chat ya numera las opciones. **Reemplaza todo el contenido**: borra preguntas, subsecciones y secciones (también lo creado desde `/admin`) y conserva los clics con referencias en NULL. Se puede ejecutar varias veces con el mismo resultado.
 - Las preguntas, secciones y subsecciones creadas o editadas desde `/admin` no llegan solas al seed. Hay que copiarlas a mano o quedarán fuera en una instalación nueva.
-- **Clics:** `analitica_clics.sql` crea `question_clicks` y la vista `v_clics_preguntas` (columnas en español y hora de Colombia, pensada para Power BI). Se puede ejecutar varias veces.
+- **Clics:** `analitica_clics.sql` crea `question_clicks` y la vista `v_clics_preguntas` (columnas en español y hora de Colombia, pensada para Power BI). Se puede ejecutar varias veces, pero deja la vista en su versión antigua: después hay que ejecutar `migracion_v2.sql`.
+- **`migracion_v2.sql`** (2026-12-01): crea `chat_sessions`, `admin_users`, `admin_sessions` y `admin_audit`, agrega a `question_clicks` las columnas `session_id`, `origin`, `query_text`, `result`, `resolved` y `derivation`, deja los nombres en NULL para las consultas sin pregunta, y recrea `v_clics_preguntas` (con `id_sesion`, `id_consulta`, `origen`, `resultado`, `resuelta` y `derivacion`) y `v_sesiones_chat`. Se puede ejecutar varias veces sin borrar datos. La base local se migró el 2026-12-01.
+- **CSV del panel:** «Descargar CSV (Power BI)» trae las consultas con columnas fijas: `id, id_sesion, id_consulta, fecha_hora, origen, consulta_texto, resultado, seccion, subseccion, numero_pregunta, pregunta, resuelta, derivacion, codigo_pais, pais, region, ciudad`. «CSV de sesiones» trae `id_sesion, inicio, origen_sesion, satisfaccion, consultas`. Falta confirmar que coincidan con el Anexo A de la tesis.
 - `seed_clics.sql`: copia de los 242 clics de la EC2 `18.234.195.226` exportados el 2026-11-28 a las 23:28 UTC (fechas en UTC, con los ids de `seed_preguntas.sql`). **Reemplaza todo el historial de clics**, así que no se debe ejecutar en producción si allí hay clics más nuevos. Va después de `seed_preguntas.sql` y `analitica_clics.sql`. La base local se cargó con él el 2026-11-28.
 - **Power BI:** el 3306 no está publicado en la EC2. La vía simple es el botón "Descargar CSV (Power BI)" de la pestaña Estadísticas (`/api/admin/analytics/export`). Para conexión directa con la vista, usar un túnel SSH (`ssh -L 3307:<IP del contenedor mysql>:3306`) y un usuario de MySQL de solo lectura, nunca abrir el 3306.
 - En local, MySQL corre con Laragon (`C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin`, usuario `root` sin contraseña). La base local `chatbot_db` tiene desde el 2026-11-28 las 268 preguntas de `seed_preguntas.sql` y los 242 clics de `seed_clics.sql`; los respaldos previos están en `C:\Users\lagui\backups\`. Si Laragon no está abierto, MySQL se inicia con `mysqld.exe --defaults-file=my.ini` desde `C:\laragon\bin\mysql\mysql-8.4.3-winx64`.
 
 ## Pendientes
 
-- Hacer commit y push de los cambios del 2026-11-28: burbuja de bienvenida (`ChatBot.jsx`, `ChatBot.css`), `seed_clics.sql`, `scripts/generar_seed_preguntas.py` y este `CLAUDE.md`. Hasta entonces, una máquina nueva clonada desde GitHub no los tendrá.
+- **Cambiar la contraseña de admin:** la clave que estaba en `server/.env.example` es pública en el historial de GitHub y es la contraseña inicial del usuario `admin`. Tras desplegar, cambiarla con `scripts/create-admin.js admin`, y también `ADMIN_API_KEY` en los `.env`.
+- Desplegar en la EC2 los cambios del 2026-12-01 (registro de consultas, pregunta libre, valoración, aviso de privacidad, usuarios y auditoría): `git pull`, `migracion_v2.sql` y reconstruir `server` y `client`.
+- Hacer commit y push de los cambios del 2026-12-01 (cliente, servidor, `migracion_v2.sql`, `server/.env.example`, README y este `CLAUDE.md`). La burbuja de bienvenida, `seed_clics.sql` y `scripts/generar_seed_preguntas.py` ya están en GitHub desde el commit `6e8894e`.
 - Programar backups de MySQL (`mysqldump` hacia S3): hoy los datos solo están en el volumen de la EC2. Ya se reemplazaron cinco máquinas sin poder exportar su base, así que cualquier cambio hecho desde `/admin` se pierde con la máquina.
 - Configurar HTTPS. Sirve un dominio propio o, para empezar, uno gratuito como `<ip-con-guiones>.sslip.io` con Let's Encrypt. Requiere modificar `client/nginx.conf`, publicar el 443 y renovar el certificado automáticamente.
 - Resolver el acceso desde celular: en el PC carga, pero las visitas móviles no llegaban a Nginx. La causa probable es que el navegador móvil fuerza `https://` y el 443 no atiende. HTTPS lo resolvería.
 - Revisar el Security Group de la EC2 nueva: solo 22 (desde la IP del administrador) y 80.
 - Probar el scroll del chat en un navegador.
-- Confirmar el número de WhatsApp: `client/.env`, `client/.env.example` y `client/Dockerfile` usan 573127384841, pero `README.md` y el valor por defecto de `client/src/config.js` tienen 573014837377.
+- Confirmar que el número de WhatsApp es el institucional de Admisiones (el aviso del chat dice que lo es): `client/.env`, `client/.env.example` y `client/Dockerfile` usan 573127384841, pero `README.md` y el valor por defecto de `client/src/config.js` tienen 573014837377.

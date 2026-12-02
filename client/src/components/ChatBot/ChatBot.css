@@ -278,3 +278,76 @@
 @media (prefers-reduced-motion: reduce) {
   .cb-tip, .cb-bubble--pulse { animation: none; }
 }
+
+/* ---------- Menú inicial con tres opciones ---------- */
+.cb-options--menu { flex-direction: column; }
+.cb-options--menu .cb-option { flex: none; width: 100%; }
+.cb-option--primary { background: var(--cb-primary); color: #fff; }
+.cb-option--primary:hover { background: var(--cb-primary-dark); border-color: var(--cb-primary-dark); color: #fff; }
+
+/* ---------- Paneles: aviso de privacidad, paso a WhatsApp y valoración ---------- */
+.cb-panel {
+  padding: 14px;
+  border: 2px solid var(--cb-primary);
+  border-radius: 14px;
+  background: var(--cb-bg);
+  color: var(--cb-text);
+  font-size: 14px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cb-panel p { margin: 0; }
+.cb-panel__title { margin: 0; font-weight: 700; color: var(--cb-primary); font-size: 15px; }
+
+.cb-privacy { font-size: 14px; line-height: 1.45; color: var(--cb-text); }
+.cb-privacy p { margin: 0; }
+.cb-privacy ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.cb-privacy a { color: var(--cb-primary); }
+
+/* ---------- ¿Esta respuesta resolvió tu duda? ---------- */
+.cb-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--cb-surface);
+  color: var(--cb-text);
+  font-size: 14px;
+}
+.cb-feedback__actions { display: flex; gap: 6px; }
+.cb-chip {
+  padding: 6px 12px;
+  border: 1.5px solid var(--cb-primary);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--cb-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cb-chip:hover { background: var(--cb-primary); color: #fff; }
+
+/* ---------- Valoración de 1 a 5 ---------- */
+.cb-rating { display: flex; gap: 8px; justify-content: space-between; }
+.cb-rating__btn {
+  flex: 1;
+  height: 42px;
+  border: 2px solid var(--cb-primary);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--cb-primary);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cb-rating__btn:hover,
+.cb-rating__btn:focus-visible { background: var(--cb-primary); color: #fff; }
+.cb-chip:focus-visible,
+.cb-rating__btn:focus-visible { outline: 3px solid #a5b4fc; outline-offset: 2px; }
