@@ -55,9 +55,9 @@ Vite incrusta las variables `VITE_*` en el bundle al compilar, así que se defin
 
 ## Servidor EC2
 
-> **Las máquinas se pierden sin aviso.** Entre el 2026-11-11 y el 2026-11-28 se reemplazaron seis EC2: cada una dejó de responder por SSH y apareció otra con IP nueva. Por eso: (1) todo lo que deba sobrevivir tiene que estar en GitHub, porque la máquina nueva clona desde ahí; (2) los clics y los cambios hechos desde `/admin` solo viven en la EC2, así que hay que exportarlos mientras la máquina responde (ver "Rescatar los datos de la máquina actual"); (3) antes de desplegar, comprobar con `git status` y `git log origin/main` que no queden cambios locales sin subir.
+> **Las máquinas se pierden sin aviso.** Entre el 2026-11-11 y el 2026-12-02 se reemplazaron ocho EC2: cada una dejó de responder por SSH y apareció otra con IP nueva. Por eso: (1) todo lo que deba sobrevivir tiene que estar en GitHub, porque la máquina nueva clona desde ahí; (2) los clics y los cambios hechos desde `/admin` solo viven en la EC2, así que hay que exportarlos mientras la máquina responde (ver "Rescatar los datos de la máquina actual"); (3) antes de desplegar, comprobar con `git status` y `git log origin/main` que no queden cambios locales sin subir.
 
-Chatbot desplegado el 2026-11-28 en `http://18.234.195.226` (EC2 t3.medium), con el commit `8d105c8` (268 preguntas de `PreguntasRespuestas.xlsx`) más la burbuja de bienvenida, copiada con `scp` (`client/src/components/ChatBot/ChatBot.jsx` y `ChatBot.css`) porque aún no estaba en GitHub, y tres contenedores en la red `chatbot` con `restart=unless-stopped`. Reemplaza a las EC2 anteriores (`3.85.126.194`, `52.91.96.185`, `34.233.122.123`, `54.227.69.64`, `52.91.92.95` y `100.31.108.106`). La de `3.85.126.194` no respondía por SSH al cambiar de máquina, así que no se pudieron exportar sus datos; la base se cargó con el seed y los clics empezaron en cero. Esos dos archivos figuran como modificados en el `git status` del servidor: tras subirlos a GitHub, ejecutar `git checkout -- client/src/components/ChatBot` antes del `git pull`.
+Chatbot desplegado el 2026-12-02 en `http://54.226.252.195` (EC2 t3.medium), con el commit `5400761` (registro de consultas, pregunta libre, valoración, aviso de privacidad, usuarios del panel y auditoría), y tres contenedores en la red `chatbot` con `restart=unless-stopped`. La base se cargó con `seed_preguntas.sql`, `analitica_clics.sql`, `migracion_v2.sql` y `seed_clics.sql` (los 242 clics históricos). El usuario `admin` se creó con la `ADMIN_API_KEY` del `server/.env` local. Reemplaza a las EC2 anteriores (`54.87.51.59`, `18.234.195.226`, `3.85.126.194`, `52.91.96.185`, `34.233.122.123`, `54.227.69.64`, `52.91.92.95` y `100.31.108.106`). La de `54.87.51.59` (desplegada ese mismo día) no respondía por SSH, así que se perdió lo registrado en ella.
 
 - `mysql` (imagen `mysql:8.4`, con `--performance-schema=OFF` para ahorrar memoria): sin puertos publicados, datos en el volumen `chatbot_mysql_data`.
 - `server`: API, sin puertos publicados, con variables en `~/proyectos/chatbot/server/.env`.
@@ -77,7 +77,7 @@ docker run -d --name client --network chatbot --restart unless-stopped -p 80:80 
 
 Al usar `docker exec -i` dentro de un script enviado por `ssh ... bash -s`, el comando consume el resto del script. Ejecutar el script desde un archivo o usar `</dev/null`.
 
-- IP pública `18.234.195.226`, usuario `ec2-user`, misma llave `chatbot.pem`.
+- IP pública `54.226.252.195`, usuario `ec2-user`, misma llave `chatbot.pem`.
 - Amazon Linux 2023, x86_64, 4 GB de RAM sin swap y 50 GB de disco.
 - Instalado: Docker 25 (activo al arrancar, `ec2-user` lo usa sin `sudo`), Docker Compose (plugin en `/usr/local/lib/docker/cli-plugins`), Buildx, git y rsync.
 - Los proyectos van en `/home/ec2-user/proyectos`.
@@ -86,13 +86,13 @@ Al usar `docker exec -i` dentro de un script enviado por `ssh ... bash -s`, el c
 Conexión desde la raíz del proyecto, con la llave `chatbot.pem`:
 
 ```bash
-ssh -i chatbot.pem ec2-user@18.234.195.226
+ssh -i chatbot.pem ec2-user@54.226.252.195
 ```
 
 Copia del proyecto desde Git Bash, sin llave, `.env` ni carpetas pesadas:
 
 ```bash
-tar --exclude=node_modules --exclude=dist --exclude=.git --exclude='*.pem' --exclude='.env' -czf - . | ssh -i chatbot.pem ec2-user@18.234.195.226 'mkdir -p ~/proyectos/chatbot && tar -xzf - -C ~/proyectos/chatbot'
+tar --exclude=node_modules --exclude=dist --exclude=.git --exclude='*.pem' --exclude='.env' -czf - . | ssh -i chatbot.pem ec2-user@54.226.252.195 'mkdir -p ~/proyectos/chatbot && tar -xzf - -C ~/proyectos/chatbot'
 ```
 
 ### Puertos del Security Group
@@ -180,7 +180,7 @@ git clone https://github.com/laguilar4/Chatbot.git ~/proyectos/chatbot
 
 **3. Crear los secretos**
 
-Sustituir `<IP>` y `<CLAVE_ADMIN>`. La clave se le pide al usuario, y si tiene caracteres especiales debe mantenerse entre comillas simples. En los despliegues del 2026-11-11, 2026-11-13, 2026-11-21, 2026-11-25, 2026-11-26 y 2026-11-28 se reutilizó la del `server/.env` local, enviada por `ssh` a un archivo temporal sin mostrarla.
+Sustituir `<IP>` y `<CLAVE_ADMIN>`. La clave se le pide al usuario, y si tiene caracteres especiales debe mantenerse entre comillas simples. En los despliegues del 2026-11-11, 2026-11-13, 2026-11-21, 2026-11-25, 2026-11-26, 2026-11-28 y dos veces el 2026-12-02 se reutilizó la del `server/.env` local, enviada por `ssh` a un archivo temporal sin mostrarla.
 
 ```bash
 cd ~/proyectos/chatbot
@@ -274,8 +274,6 @@ Estructura de tres niveles: `sections` → `subsections` → `questions` (cada p
 ## Pendientes
 
 - **Cambiar la contraseña de admin:** la clave que estaba en `server/.env.example` es pública en el historial de GitHub y es la contraseña inicial del usuario `admin`. Tras desplegar, cambiarla con `scripts/create-admin.js admin`, y también `ADMIN_API_KEY` en los `.env`.
-- Desplegar en la EC2 los cambios del 2026-12-01 (registro de consultas, pregunta libre, valoración, aviso de privacidad, usuarios y auditoría): `git pull`, `migracion_v2.sql` y reconstruir `server` y `client`.
-- Hacer commit y push de los cambios del 2026-12-01 (cliente, servidor, `migracion_v2.sql`, `server/.env.example`, README y este `CLAUDE.md`). La burbuja de bienvenida, `seed_clics.sql` y `scripts/generar_seed_preguntas.py` ya están en GitHub desde el commit `6e8894e`.
 - Programar backups de MySQL (`mysqldump` hacia S3): hoy los datos solo están en el volumen de la EC2. Ya se reemplazaron cinco máquinas sin poder exportar su base, así que cualquier cambio hecho desde `/admin` se pierde con la máquina.
 - Configurar HTTPS. Sirve un dominio propio o, para empezar, uno gratuito como `<ip-con-guiones>.sslip.io` con Let's Encrypt. Requiere modificar `client/nginx.conf`, publicar el 443 y renovar el certificado automáticamente.
 - Resolver el acceso desde celular: en el PC carga, pero las visitas móviles no llegaban a Nginx. La causa probable es que el navegador móvil fuerza `https://` y el 443 no atiende. HTTPS lo resolvería.
