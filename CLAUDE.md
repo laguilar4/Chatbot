@@ -132,7 +132,7 @@ ssh -i chatbot.pem ec2-user@<IP> 'docker exec mysql sh -c "MYSQL_PWD=\$MYSQL_ROO
 ssh -i chatbot.pem ec2-user@<IP> 'docker exec mysql sh -c "MYSQL_PWD=\$MYSQL_ROOT_PASSWORD exec mysqldump -h127.0.0.1 -uroot --no-tablespaces --default-character-set=utf8mb4 --no-create-info --skip-triggers --complete-insert --skip-extended-insert --compact chatbot_db question_clicks"' </dev/null > clics.sql
 ```
 
-Para actualizar `seed_clics.sql`, conservar su encabezado (`START TRANSACTION`, `DELETE FROM question_clicks`) y reemplazar los `INSERT` por los de `clics.sql`. El 2026-11-28 se hizo así con 210 clics.
+Para actualizar `seed_clics.sql`, exportar en el segundo comando `chat_sessions question_clicks` (en ese orden) en lugar de solo `question_clicks`, conservar el encabezado (`START TRANSACTION`, `DELETE FROM question_clicks`, `DELETE FROM chat_sessions`) y reemplazar los `INSERT` por los nuevos, primero los de sesiones. El 2026-12-03 se hizo así con 286 consultas y 11 sesiones.
 
 ## Recrear todo en una máquina nueva
 
@@ -232,7 +232,7 @@ as_root < migracion_v2.sql
 as_root < seed_clics.sql
 ```
 
-`seed_clics.sql` borra los clics existentes, así que solo se carga en una máquina recién creada, nunca en una que ya esté recibiendo visitas.
+`seed_clics.sql` borra las consultas y sesiones existentes, así que solo se carga en una máquina recién creada, nunca en una que ya esté recibiendo visitas.
 
 Si se exportó la base de la máquina vieja, no usar el seed: cargar el respaldo completo con `as_root chatbot_db < respaldo.sql` en lugar de las tablas y el seed. Si ese respaldo es de antes de las secciones, aplicar después `migracion_secciones.sql`, y en cualquier caso `analitica_clics.sql`.
 
@@ -267,7 +267,7 @@ Estructura de tres niveles: `sections` → `subsections` → `questions` (cada p
 - **Clics:** `analitica_clics.sql` crea `question_clicks` y la vista `v_clics_preguntas` (columnas en español y hora de Colombia, pensada para Power BI). Se puede ejecutar varias veces, pero deja la vista en su versión antigua: después hay que ejecutar `migracion_v2.sql`.
 - **`migracion_v2.sql`** (2026-12-01): crea `chat_sessions`, `admin_users`, `admin_sessions` y `admin_audit`, agrega a `question_clicks` las columnas `session_id`, `origin`, `query_text`, `result`, `resolved` y `derivation`, deja los nombres en NULL para las consultas sin pregunta, y recrea `v_clics_preguntas` (con `id_sesion`, `id_consulta`, `origen`, `resultado`, `resuelta` y `derivacion`) y `v_sesiones_chat`. Se puede ejecutar varias veces sin borrar datos. La base local se migró el 2026-12-01.
 - **CSV del panel:** «Descargar CSV (Power BI)» trae las consultas con columnas fijas: `id, id_sesion, id_consulta, fecha_hora, origen, consulta_texto, resultado, seccion, subseccion, numero_pregunta, pregunta, resuelta, derivacion, codigo_pais, pais, region, ciudad`. «CSV de sesiones» trae `id_sesion, inicio, origen_sesion, satisfaccion, consultas`. Falta confirmar que coincidan con el Anexo A de la tesis.
-- `seed_clics.sql`: copia de los 242 clics de la EC2 `18.234.195.226` exportados el 2026-11-28 a las 23:28 UTC (fechas en UTC, con los ids de `seed_preguntas.sql`). **Reemplaza todo el historial de clics**, así que no se debe ejecutar en producción si allí hay clics más nuevos. Va después de `seed_preguntas.sql` y `analitica_clics.sql`. La base local se cargó con él el 2026-11-28.
+- `seed_clics.sql`: copia de las 286 consultas (`question_clicks`) y las 11 sesiones (`chat_sessions`) de la EC2 `54.226.252.195`, exportadas el 2026-12-03 a las 01:12 UTC (fechas en UTC, con los ids de `seed_preguntas.sql`). Incluye los 242 clics históricos del 2026-11-28. **Reemplaza todo el historial de consultas y sesiones**, así que no se debe ejecutar en producción si allí hay consultas más nuevas. Va después de `seed_preguntas.sql`, `analitica_clics.sql` y `migracion_v2.sql`, porque usa sus columnas. No incluye `admin_users`, `admin_sessions` ni `admin_audit`, que no deben ir a git. La base local se cargó con la versión anterior (242 clics) el 2026-11-28. El respaldo completo de esa EC2 está en `C:\Users\lagui\backups\respaldo-ec2-54.226.252.195-20261202.sql`.
 - **Power BI:** el 3306 no está publicado en la EC2. La vía simple es el botón "Descargar CSV (Power BI)" de la pestaña Estadísticas (`/api/admin/analytics/export`). Para conexión directa con la vista, usar un túnel SSH (`ssh -L 3307:<IP del contenedor mysql>:3306`) y un usuario de MySQL de solo lectura, nunca abrir el 3306.
 - En local, MySQL corre con Laragon (`C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin`, usuario `root` sin contraseña). La base local `chatbot_db` tiene desde el 2026-11-28 las 268 preguntas de `seed_preguntas.sql` y los 242 clics de `seed_clics.sql`; los respaldos previos están en `C:\Users\lagui\backups\`. Si Laragon no está abierto, MySQL se inicia con `mysqld.exe --defaults-file=my.ini` desde `C:\laragon\bin\mysql\mysql-8.4.3-winx64`.
 
